@@ -8,7 +8,7 @@ Mark a line in your own novel and get a finished video of it, ready to post. Mar
 
 ## What is interesting inside
 
-- **The words can't drift.** A marked line is saved as two positions in the book, not as a copy. Before a file is saved, the words in the finished layout are compared with the book, and one different letter stops the save.
+- **The words can't drift.** A marked line is saved as a start and an end position, and its words are read from the book each time they are drawn. Before a file is saved, the words in the finished layout are compared with the book, and one different letter stops the save.
 - **The video is made on your device.** Each frame is drawn on a canvas and encoded with WebCodecs, in a worker where the browser allows it. The finished file is opened again and its size, frames and length are checked.
 - **What you preview is what you get.** One drawing function takes a scene and a time in milliseconds. The preview, the pictures and the video frames all come from it.
 - **Your book stays with you.** There is no server side. The page tells the browser to refuse every address but its own, and it keeps working with the internet off.

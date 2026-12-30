@@ -30,7 +30,7 @@ manuscript file
 
 ## The words
 
-A line marked in the book holds positions, not words. `showLine` in `src/text/shown.ts` reads the words from the book every time they are needed. It is also where an outer quotation mark is added, in the style the book itself uses.
+A line marked in the book holds a start and an end position. `showLine` in `src/text/shown.ts` reads the words from the book every time they are needed. A copy of the words is kept too, to find the line again in a new edition and to show what was lost. It is also where an outer quotation mark is added, in the style the book itself uses.
 
 Before a file is saved, `makePiece` in `src/render/make.ts` asks the finished layout which words it placed (`placedWords`) and compares them with what the book says. Any difference throws an error and no file is written. This check runs for every piece with a line in it, so a layout bug can stop a download but can't put wrong words in one.
 
