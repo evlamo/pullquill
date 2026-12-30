@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.cache/
+src/generated/
+public/fonts/
+public/licenses.txt
+test-results/
+playwright-report/
+shots/
+*.log
+.DS_Store

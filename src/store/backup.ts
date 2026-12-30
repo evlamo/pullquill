@@ -1,0 +1,199 @@
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
+import { LOOKS } from '../looks/index.ts'
+import type { BookText, Chapter, Para } from '../text/types.ts'
+import { db, tidyDoc } from './db.ts'
+import { DEFAULT_LOOK, SCHEMA, type BookRec, type Doc, type Line, type Mix, type Piece, type Series } from './model.ts'
+import { commit, coverBlob, flush, loadCoverUrls, loadText, putCover, putText, saveSettings, textKey, useStore } from './store.ts'
+
+/**
+ * One ZIP with everything in it. Restoring checks every field and never replaces work that is already here.
+ * Fields it does not know are left out, such as the unlock codes and the free chapter in backups from before Pullquill was free.
+ */
+
+const APP = 'pullquill-backup'
+
+export async function makeBackup(): Promise<Blob> {
+  await flush()
+  const { doc, settings } = useStore.getState()
+  const zip: Zippable = {}
+  const texts: string[] = []
+  const covers: string[] = []
+  const d = await db().catch(() => null)
+  for (const b of Object.values(doc.books)) {
+    if (b.hasText) {
+      const t = (await d?.get('texts', textKey(b.id, b.edition)).catch(() => undefined)) ?? (await loadText(b.id))
+      if (t) {
+        const text: BookText = { paras: [...t.paras], chapters: [...t.chapters] } as BookText
+        zip[`texts/${b.id}.json`] = strToU8(JSON.stringify(text))
+        texts.push(b.id)
+      }
+    }
+    if (b.cover) {
+      const blob = await coverBlob(b.cover)
+      if (blob) {
+        zip[`covers/${b.cover}`] = [new Uint8Array(await blob.arrayBuffer()), { level: 0 }]
+        covers.push(b.cover)
+      }
+    }
+  }
+  zip['backup.json'] = strToU8(JSON.stringify({ app: APP, schema: SCHEMA, made: new Date().toISOString(), doc, settings, texts, covers }))
+  zip['READ-ME.txt'] = strToU8('This is a Pullquill backup. To use it, open Pullquill, go to Shelf, and choose Restore a backup.\nIt holds your manuscripts, so keep it somewhere private.\n')
+  return new Blob([zipSync(zip) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
+}
+
+export type Restored = { ok: true; books: number } | { ok: false; says: string }
+
+class Bad extends Error {}
+
+export async function restoreBackup(file: Blob): Promise<Restored> {
+  if (file.size > 500 * 1024 * 1024) return { ok: false, says: 'This file is over 500 MB, so it is not a Pullquill backup.' }
+  let files: Record<string, Uint8Array>
+  try {
+    let total = 0
+    files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
+      filter: (f) => {
+        total += f.originalSize
+        if (total > 1024 * 1024 * 1024) throw new Bad('This backup unpacks to more than 1 GB, so it was not opened.')
+        return /^(?:backup\.json|texts\/[\w-]+\.json|covers\/[\w-]+)$/.test(f.name)
+      },
+    })
+  } catch (e) {
+    return { ok: false, says: e instanceof Bad ? e.message : 'This is not a ZIP file, or it is damaged. Choose the file Pullquill saved.' }
+  }
+  const main = files['backup.json']
+  if (!main) return { ok: false, says: 'This ZIP is not a Pullquill backup. The set you download has a different use.' }
+  try {
+    const raw = obj(JSON.parse(strFromU8(main)), 'the backup')
+    if (raw.app !== APP) throw new Bad('This ZIP is not a Pullquill backup.')
+    if (typeof raw.schema !== 'number' || raw.schema > SCHEMA) throw new Bad('This backup came from a newer version of Pullquill. Reload the page to update, then try again.')
+    const doc = tidyDoc(readDoc(obj(raw.doc, 'the shelf')))
+    const texts = new Map<string, BookText>()
+    for (const b of Object.values(doc.books)) {
+      const f = files[`texts/${b.id}.json`]
+      if (f) texts.set(b.id, readText(JSON.parse(strFromU8(f)), b.title))
+      else if (b.hasText) throw new Bad(`The manuscript of “${b.title || 'Untitled book'}” is missing from this backup.`)
+    }
+    const covers = new Map<string, Blob>()
+    for (const b of Object.values(doc.books)) {
+      const f = b.cover ? files[`covers/${b.cover}`] : undefined
+      if (!b.cover) continue
+      const type = f && (f[0] === 0x89 && f[1] === 0x50 ? 'image/png' : f[0] === 0xff && f[1] === 0xd8 ? 'image/jpeg' : null)
+      if (f && type) covers.set(b.cover, new Blob([f as Uint8Array<ArrayBuffer>], { type }))
+      else { delete b.cover; delete b.coverColors }
+    }
+
+    // Everything checked. Only now does anything change.
+    for (const [id, t] of texts) await putText(id, doc.books[id]!.edition, t)
+    for (const [key, blob] of covers) await putCover(key, blob)
+    commit('Restore a backup', (now) => tidyDoc({
+      series: { ...now.series, ...doc.series }, books: { ...now.books, ...doc.books }, lines: { ...now.lines, ...doc.lines }, pieces: { ...now.pieces, ...doc.pieces },
+      shelf: [...doc.shelf, ...now.shelf.filter((s) => !doc.shelf.includes(s))],
+    }))
+    const s = raw.settings && typeof raw.settings === 'object' ? (raw.settings as Record<string, unknown>) : {}
+    await saveSettings({
+      ...(typeof s.pen === 'string' ? { pen: s.pen.slice(0, 200) } : {}), ...(typeof s.website === 'string' ? { website: s.website.slice(0, 300) } : {}),
+      ...(typeof s.note === 'string' ? { note: s.note.slice(0, 200) } : {}), ...([0, 1, 2].includes(s.textSize as number) ? { textSize: s.textSize as 0 | 1 | 2 } : {}), overlay: s.overlay === true, credit: s.credit === true,
+    })
+    await flush()
+    await loadCoverUrls()
+    return { ok: true, books: Object.keys(doc.books).length }
+  } catch (e) {
+    return { ok: false, says: `${e instanceof Bad ? e.message : 'Part of this backup is damaged and could not be read.'} Nothing was changed.` }
+  }
+}
+
+// Field checks
+
+type Any = Record<string, unknown>
+function obj(v: unknown, what: string): Any {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Bad(`Part of this backup is damaged: ${what}.`)
+  return v as Any
+}
+const ID = /^[\w-]{1,80}$/
+const id = (v: unknown, what: string): string => {
+  if (typeof v !== 'string' || !ID.test(v) || v === '__proto__' || v === 'constructor' || v === 'prototype') throw new Bad(`Part of this backup is damaged: ${what}.`)
+  return v
+}
+const text = (v: unknown, most = 2000): string => (typeof v === 'string' ? v.slice(0, most) : '')
+const num = (v: unknown, lo: number, hi: number, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or)
+const whole = (v: unknown, lo: number, hi: number, or: number): number => Math.round(num(v, lo, hi, or))
+const one = <T,>(v: unknown, list: readonly T[], or: T): T => (list.includes(v as T) ? (v as T) : or)
+const color = (v: unknown): string | null => (typeof v === 'string' && /^#[\da-f]{6}$/i.test(v) ? v : null)
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v.slice(0, 5000) : [])
+const places = (v: unknown): number[] => list(v).filter((n): n is number => Number.isInteger(n) && (n as number) >= 0)
+const ids = (v: unknown, what: string) => list(v).map((x) => id(x, what))
+
+function table<T>(v: unknown, what: string, read: (o: Any, key: string) => T): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const [k, o] of Object.entries(obj(v, what)).slice(0, 50_000)) out[id(k, what)] = read(obj(o, what), k)
+  return out
+}
+
+const readMix = (o: Any): Mix => ({ ground: one(o.ground, [0, 1, 2] as const, 0), place: one(o.place, [0, 1, 2] as const, 0), ...(o.placed === true ? { placed: true } : {}) })
+
+function readDoc(d: Any): Doc {
+  const series = table<Series>(d.series, 'a series', (o, key) => {
+    const s = (o.settings ?? {}) as Any
+    return {
+      id: key, name: text(o.name, 200), look: one(o.look, Object.keys(LOOKS) as Series['look'][], 'marked'),
+      settings: { lettering: one(s.lettering, [0, 1, 2] as const, DEFAULT_LOOK.lettering), pace: one(s.pace, [0, 1, 2] as const, DEFAULT_LOOK.pace), place: one(s.place, ['upper', 'middle', 'lower'] as const, 'middle'), ground: one(s.ground, [0, 1, 2], 0) },
+      endCard: o.endCard !== false, bookIds: ids(o.bookIds, 'a series'), ...(o.sample === true ? { sample: true } : {}), ...(o.same === true ? { same: true } : {}),
+    }
+  })
+  const books = table<BookRec>(d.books, 'a book', (o, key) => {
+    const seriesId = id(o.seriesId, 'a book')
+    if (!series[seriesId]) throw new Bad('Part of this backup is damaged: a book has lost its series.')
+    return {
+      id: key, seriesId, title: text(o.title, 300), pen: text(o.pen, 200), accent: color(o.accent), note: text(o.note, 200), where: text(o.where, 300), tags: text(o.tags),
+      scope: one(o.scope, ['chapter', 'whole'] as const, 'chapter'), words: whole(o.words, 0, 1e8, 0), edition: whole(o.edition, 1, 1e6, 1), hasText: o.hasText === true,
+      pieceIds: ids(o.pieceIds, 'a set'), everyDays: whole(o.everyDays, 1, 60, 2), named: o.named === true, ...(o.whereAsked === true ? { whereAsked: true } : {}),
+      ...(typeof o.cover === 'string' ? { cover: id(o.cover, 'a cover') } : {}),
+      ...(Array.isArray(o.coverColors) ? { coverColors: list(o.coverColors).map(color).filter((c) => c !== null).slice(0, 8) } : {}),
+      ...(typeof o.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.startDate) ? { startDate: o.startDate } : {}),
+      ...(o.sample === 'jane' || o.sample === 'heights' ? { sample: o.sample } : {}),
+    }
+  })
+  const lines = table<Line>(d.lines, 'a line', (o, key) => ({
+    id: key, bookId: id(o.bookId, 'a line'), source: one(o.source, ['book', 'own'] as const, 'own'), start: whole(o.start, 0, 1e9, 0), end: whole(o.end, 0, 1e9, 0), words: text(o.words, 50_000),
+    quotes: one(o.quotes, ['auto', 'printed', 'both', 'open', 'close'] as const, 'auto'), createdAt: num(o.createdAt, 0, 1e15, 0),
+    ...(typeof o.was === 'string' ? { was: o.was.slice(0, 10_000) } : {}),
+    ...(o.capitals === true ? { capitals: true } : {}), ...(o.lateCleared === true ? { lateCleared: true } : {}), ...(o.aside === true ? { aside: true } : {}),
+    ...(Array.isArray(o.stress) ? { stress: places(o.stress) } : {}),
+    ...(['swoon', 'banter', 'ache', 'danger', 'heat'].includes(o.mood as string) ? { mood: o.mood as Line['mood'] } : {}),
+    ...(o.note === 'yours' || o.note === 'retyped' ? { note: o.note } : {}),
+  }))
+  for (const l of Object.values(lines)) if (!books[l.bookId]) delete lines[l.id]
+  const pieces = table<Piece>(d.pieces, 'a piece', (o, key) => ({
+    id: key, bookId: id(o.bookId, 'a piece'), kind: one(o.kind, ['line', 'scene', 'trope', 'seriesOrder', 'seriesLines'] as const, 'line'), format: one(o.format, ['video', 'carousel', 'graphic'] as const, 'video'),
+    size: one(o.size, ['story', 'feed', 'square', 'wide'] as const, 'story'), lineIds: ids(o.lineIds, 'a piece'),
+    breaks: o.breaks ? table(o.breaks, 'a break', () => []) : {}, seed: whole(o.seed, 0, 2 ** 31, 1),
+    ...(typeof o.hook === 'string' ? { hook: text(o.hook, 300) } : {}), ...(Array.isArray(o.tropes) ? { tropes: list(o.tropes).slice(0, 5).map((t) => text(t, 120)) } : {}),
+    ...(o.pace === 0 || o.pace === 1 || o.pace === 2 ? { pace: o.pace } : {}), ...(o.mix ? { mix: readMix(o.mix as Any) } : {}), ...(Array.isArray(o.swapped) ? { swapped: ids(o.swapped, 'a piece') } : {}),
+    ...(typeof o.caption === 'string' ? { caption: text(o.caption, 10_000) } : {}), ...(typeof o.madeAt === 'number' ? { madeAt: num(o.madeAt, 0, 1e15, 0) } : {}), ...(typeof o.place === 'number' ? { place: whole(o.place, 0, 5000, 0) } : {}),
+  }))
+  for (const p of Object.values(pieces)) {
+    if (!books[p.bookId]) { delete pieces[p.id]; continue }
+    const raw = obj((obj(d.pieces, 'a piece'))[p.id], 'a piece').breaks
+    p.breaks = Object.fromEntries(Object.keys(p.breaks).map((k) => [k, places((raw as Any)[k]).filter((n) => n > 0).slice(0, 100)]))
+    p.lineIds = p.lineIds.filter((l) => lines[l])
+    if (!p.lineIds.length && (p.kind === 'line' || p.kind === 'scene')) delete pieces[p.id]
+  }
+  return { series, books, lines, pieces, shelf: ids(d.shelf, 'the shelf') }
+}
+
+function readText(v: unknown, title: string): BookText {
+  const o = obj(v, `the manuscript of “${title || 'Untitled book'}”`)
+  if (!Array.isArray(o.paras) || !Array.isArray(o.chapters) || !o.paras.length || !o.chapters.length) throw new Bad(`The manuscript of “${title || 'Untitled book'}” is damaged.`)
+  const paras = o.paras.map((x): Para => {
+    const p = obj(x, 'a paragraph')
+    if (typeof p.t !== 'string' || p.t.includes('\n')) throw new Bad('Part of this backup is damaged: a paragraph.')
+    const i = list(p.i).filter((r): r is [number, number] => Array.isArray(r) && r.length === 2 && r.every(Number.isInteger))
+    return { t: p.t, ...(i.length ? { i } : {}), ...(p.h === true ? { h: true } : {}) }
+  })
+  const chapters = o.chapters.map((x): Chapter => {
+    const c = obj(x, 'a chapter')
+    if (typeof c.start !== 'number' || c.start < 0 || c.start >= paras.length) throw new Bad('Part of this backup is damaged: a chapter.')
+    return { id: text(c.id, 200), title: text(c.title, 500), start: Math.round(c.start), kind: c.kind === 'other' ? 'other' : 'story' }
+  })
+  return { paras, chapters }
+}

@@ -1,0 +1,63 @@
+{
+  "name": "pullquill",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "description": "Turns lines a novelist picks from their own book into matching videos, carousels and graphics, in the browser. No AI, no account, nothing uploaded.",
+  "license": "MIT",
+  "author": "Evan LaMontagne",
+  "homepage": "https://evlamo.github.io/pullquill/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/evlamo/pullquill.git"
+  },
+  "bugs": "https://github.com/evlamo/pullquill/issues",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "npm run prep && vite",
+    "build": "npm run prep && tsc --noEmit && vite build && node scripts/build-sw.ts",
+    "preview": "node scripts/serve.ts",
+    "test": "npm run prep && vitest run",
+    "e2e": "npm run build && playwright test",
+    "check": "npm test && npm run e2e",
+    "typecheck": "tsc --noEmit",
+    "prep": "npm run fonts && npm run licenses",
+    "fonts": "node scripts/build-fonts.ts",
+    "licenses": "node scripts/build-licenses.ts",
+    "samples": "node scripts/build-samples.ts",
+    "home": "npm run prep && node scripts/home-video.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/big-shoulders": "^5.3.1",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/grenze-gotisch": "^5.3.1",
+    "@fontsource-variable/literata": "^5.3.1",
+    "@fontsource-variable/martian-mono": "^5.3.1",
+    "@fontsource/caprasimo": "^5.3.1",
+    "@fontsource/grenze": "^5.3.1",
+    "@fontsource/im-fell-double-pica": "^5.3.1",
+    "@fontsource/young-serif": "^5.3.1",
+    "fflate": "^0.8.4",
+    "idb": "^8.0.4",
+    "mediabunny": "^1.66.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "fake-indexeddb": "^6.2.9",
+    "fast-check": "^5.0.1",
+    "fontkit": "^3.1.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

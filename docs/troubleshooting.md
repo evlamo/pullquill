@@ -1,0 +1,98 @@
+# Troubleshooting
+
+Before you try anything drastic, go to the **Shelf** and press **Back up**. Never clear your browser's data to fix a problem without a backup, because that deletes your work.
+
+## My file won't open
+
+Your shelf is never changed by a file that fails. The message says what is wrong. The usual causes:
+
+| What you have | What to do |
+|---|---|
+| PDF | Export Word (`.docx`) or EPUB from the program you write in. |
+| Old Word file, `.doc` | In Word, choose Save As and pick `.docx`. |
+| RTF | Open it in Word and save it as `.docx`. |
+| Pages | Choose File, Export To, then Word or EPUB. |
+| Scrivener project | Choose Compile and pick Word (`.docx`) or EPUB. |
+| Vellum project | Choose Generate Ebooks and open the EPUB it makes. |
+| OpenDocument, `.odt` | Save it as Word (`.docx`) from the same program. |
+| Kindle file or `.acsm` | Export an EPUB or Word file from the program you write in. |
+| Locked Word file | Remove the password in Word, save, and open it again. |
+| Over 50 MB | Export a version without pictures. |
+| "This file is damaged" | Save or export it again. If it still fails, try the other format. |
+
+If a chapter is missing or headings look wrong, open a Word file instead of an EPUB, or the other way round. One often reads better than the other.
+
+## My words look wrong
+
+- **A quotation mark was added.** You marked part of a speech. Press **Without the added mark** under the line.
+- **It asks "Is all of this spoken?"** The marks could be read two ways. Choose **Add quotation marks** or **Keep as printed**.
+- **A pasted line says "Not in your book".** It differs from the manuscript by more than spacing or the style of its quotation marks. It may come from an older draft.
+- **A line says "Changed in the new edition".** Its words are gone from the text you opened. Find the new wording and mark it.
+- **One word is in different lettering.** The look has no letter for it, so it uses Literata. Try another look if it bothers you.
+
+## No line is flagged as late
+
+Press the book's title and look at **This file is**. Late lines are only flagged when it says **The whole book**. If you opened one chapter, there is no way to know.
+
+## Video
+
+**"This browser can't make video."** Open Pullquill in current Chrome or Edge, or in Safari 26, on a computer. Carousels and graphics work in the browser you have.
+
+**The file ends in `.webm`.** Your browser can't make MP4. Some apps refuse WebM. Make the video again in Chrome, Edge or Safari on a computer.
+
+**There is no sound.** That is on purpose. Add a sound in the app where you post.
+
+**The contrast looks a little different after upload.** Videos made on a Mac came out in full-range color, which some players and upload sites show slightly darker or lighter. There is no setting for it. [What was checked](reference.md#what-was-checked-in-the-video-files) has the details.
+
+**It is slow.** Every frame is drawn on your device, so an older computer takes longer. Close other tabs, and keep the Pullquill tab in front.
+
+**"This would run over 60 seconds."** Use a shorter line, choose a faster pace, or make a carousel from it.
+
+**The posting app covers the words.** Set **Place on the screen** to **Middle**, and turn on **Show app buttons** in Pieces to see roughly what gets covered. Apps differ and change their layout.
+
+## Downloads
+
+**Nothing seems to happen.** Look in your downloads folder, and check whether the browser is asking for permission to download. **Save again** on the finished note saves the file once more.
+
+**On a phone the share sheet did not open.** Press **Save the file** instead.
+
+**"X of Y made."** Some posts could not be made. The note gives the reason for each. Fix them, or press **Try those again**.
+
+**"The words on screen don't match your book, so nothing was saved."** The last check before saving found a difference. Remove the line and mark it again. If it happens twice with the same line, please report it, because it should not.
+
+## My work is gone
+
+Work is kept per browser, per device and per address. Check these first:
+
+1. Are you in the same browser as before, and not in a private window?
+2. Are you at the same address? A copy running on your own computer and the web version keep separate shelves.
+3. Did a book just disappear? Press **Undo**.
+4. Did you, or a cleaning program, clear the browser's data? Then the work is gone from this browser, and only a backup can bring it back.
+
+**"This browser won't let Pullquill save."** You are probably in a private window, or the browser blocks storage. Press **Back up now** before you close the tab, then open Pullquill in a normal window and restore the backup.
+
+**"This browser's storage is full."** Back up, free some disk space, and reload.
+
+## Backups that won't restore
+
+Restoring an old backup over newer work takes a book back to how it was then. Press **Undo** straight away if that was a mistake.
+
+- **"The set you download has a different use."** You chose the ZIP of posts. The backup's name begins with `pullquill-backup-`.
+- **"This backup came from a newer version of Pullquill."** Reload the page to update, then try again.
+- **"This is not a ZIP file, or it is damaged."** Some computers unpack ZIP files as they arrive. Look for the original file, or copy the backup again from where you kept it.
+
+## It doesn't work offline
+
+The page has to load once with the internet on before it can work without it. Open it, wait a moment, then switch the internet off. A private window can't keep it.
+
+When a new version is ready, Pullquill shows **Use it now**. It never switches while a file is being made.
+
+## "This screen stopped working"
+
+Press **Reload**. Your work is saved in the browser. If it happens again, press **Back up**, then report it.
+
+## Reporting a problem
+
+[Open an issue](https://github.com/evlamo/pullquill/issues) with your browser and its version, whether you are on a computer or a phone, what you pressed, and the exact message.
+
+Issues are public. Please don't attach your manuscript or a backup, since a backup holds the whole text. A made up paragraph that shows the same problem is ideal. For anything that could expose somebody's work, follow [SECURITY.md](../SECURITY.md).
