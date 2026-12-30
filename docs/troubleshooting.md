@@ -34,11 +34,13 @@ If a chapter is missing or headings look wrong, open a Word file instead of an E
 
 Press the book's title and look at **This file is**. Late lines are only flagged when it says **The whole book**. If you opened one chapter, there is no way to know.
 
+A line you retyped or pasted in your own words keeps the place it had in the book, so it is still asked about. A line that was never found in the book has no place, and can't be flagged.
+
 ## Video
 
-**"This browser can't make video."** Open Pullquill in current Chrome or Edge, or in Safari 26, on a computer. Carousels and graphics work in the browser you have.
+**"This browser can't make video."** Open Pullquill in current Chrome or Edge on a computer. Safari 26 should work, but that is not tested. Carousels and graphics work in the browser you have.
 
-**The file ends in `.webm`.** Your browser can't make MP4. Some apps refuse WebM. Make the video again in Chrome, Edge or Safari on a computer.
+**The file ends in `.webm`.** Your browser can't make MP4. Some apps refuse WebM. Make the video again in Chrome or Edge on a computer.
 
 **There is no sound.** That is on purpose. Add a sound in the app where you post.
 
@@ -52,7 +54,7 @@ Press the book's title and look at **This file is**. Late lines are only flagged
 
 ## Downloads
 
-**Nothing seems to happen.** Look in your downloads folder, and check whether the browser is asking for permission to download. **Save again** on the finished note saves the file once more.
+**Nothing seems to happen.** Pullquill hands the file to the browser and can't see whether it arrived. Look in your downloads folder, and check whether the browser is asking for permission to download. **Save again** on the finished note saves the file once more.
 
 **On a phone the share sheet did not open.** Press **Save the file** instead.
 
@@ -68,15 +70,20 @@ Work is kept per browser, per device and per address. Check these first:
 2. Are you at the same address? A copy running on your own computer and the web version keep separate shelves.
 3. Did a book just disappear? Press **Undo**.
 4. Did you, or a cleaning program, clear the browser's data? Then the work is gone from this browser, and only a backup can bring it back.
+5. Do you use Safari, or any browser on an iPhone or iPad? They may clear a site's work by themselves. [WebKit writes](https://webkit.org/tracking-prevention/) that it deletes what a site's scripts stored "after 7 days of no user interaction with the website". Sites on the home screen are exempt. We have not tried this. If you work there, back up after every sitting.
+
+**"This browser did not keep the manuscript."** The marks and captions are there, but the text was never stored or was removed. Press the book's title and add the file again.
 
 **"This browser won't let Pullquill save."** You are probably in a private window, or the browser blocks storage. Press **Back up now** before you close the tab, then open Pullquill in a normal window and restore the backup.
 
-**"This browser's storage is full."** Back up, free some disk space, and reload.
+**"This browser's storage is full."** The warning stays until everything on the screen is stored. Press **Back up now** first, and keep the tab open. Then free some disk space. Pullquill tries again with your next change.
 
 ## Backups that won't restore
 
-Restoring an old backup over newer work takes a book back to how it was then. Press **Undo** straight away if that was a mistake.
+Restoring an old backup over newer work takes a book back to how it was then. You are asked first, and **Undo** stands in the note if it was a mistake.
 
+- **"The manuscript of … is not whole in this backup."** Every other book in the backup is restored. For the one that is named, the marks and captions come back. Open the book and add its file again.
+- **"This backup is not complete."** You see this when the backup is made. A manuscript or cover could not be read from this browser. Everything else is in the file. Keep your own copy of what is named.
 - **"The set you download has a different use."** You chose the ZIP of posts. The backup's name begins with `pullquill-backup-`.
 - **"This backup came from a newer version of Pullquill."** Reload the page to update, then try again.
 - **"This is not a ZIP file, or it is damaged."** Some computers unpack ZIP files as they arrive. Look for the original file, or copy the backup again from where you kept it.

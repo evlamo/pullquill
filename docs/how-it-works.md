@@ -70,17 +70,17 @@ One worker is started for each video and closed afterwards, so memory doesn't gr
 
 ## Storage
 
-Everything is in an IndexedDB database called `pullquill`, through [idb](https://github.com/jakearchibald/idb). Manuscripts and covers are kept apart from the document that can be undone, which holds series, books, lines and pieces. All changes to that document go through `commit()` in `src/store/store.ts`, which saves it and keeps up to 100 steps to undo.
+Everything is in an IndexedDB database called `pullquill`, through [idb](https://github.com/jakearchibald/idb). Manuscripts and covers are kept apart from the document that can be undone, which holds series, books, lines and pieces. All changes to that document go through `commit()` in `src/store/store.ts`, which saves it and keeps up to 100 steps to undo, until a reload or a change in a second tab. A manuscript or cover that fails to store is kept in memory and tried again with the next change, and the warning stays until it is stored.
 
 Several tabs stay in step with a `BroadcastChannel`.
 
-A backup is a ZIP with `backup.json`, one JSON file for each manuscript and the cover pictures. `src/store/backup.ts` checks each field when restoring and leaves out fields it doesn't know. Records keep their ids, so a book that is already on the shelf is replaced by the copy in the backup, and other books are left alone. The backup's settings replace the current ones.
+A backup is a ZIP with `backup.json`, one JSON file for each manuscript and the cover pictures. `src/store/backup.ts` checks each field when restoring and leaves out fields it doesn't know. Records keep their ids, so a book that is already on the shelf goes back to the copy in the backup, after a question if the two differ. Other books are left alone. A manuscript that is missing or damaged costs only itself. The backup's settings replace the current ones.
 
 ## Hosting
 
 The build in `dist/` is plain files, and any static host can serve it from any folder. Every address in it is relative (`base: './'` in `vite.config.ts`, and `src/asset.ts` for files from `public/`). Screens live after the `#` in the address, such as `#/shelf`, so a reload never asks the host for a page it doesn't have.
 
-The build adds a Content Security Policy to the page. It lets the page load its own files and nothing else, so the browser refuses a request to any other address, whatever the code asks for. The development server leaves it out.
+The build adds a Content Security Policy to the page. It lets the page load its own files and nothing else, so the browser refuses requests from the page to any other address. The page's rules do not bind a worker. Pullquill's own two, the one that makes video and the one for use without internet, ask for no other address. The development server leaves the policy out.
 
 `npm run preview` serves `dist/` under `/pullquill/` to try the build.
 
@@ -98,7 +98,9 @@ The unit tests in `tests/unit` cover reading files, matching, quotation marks, l
 
 - `journey.spec.ts` runs at computer and phone size
 - `computer.spec.ts` and `phone.spec.ts` cover what differs between them
-- `drawing.spec.ts` uses the `lab` page to check that no look cuts, covers or shrinks words, and that they stay readable on every background
+- `keep.spec.ts` covers what must never be lost: manuscripts, backups, the storage warning and the late question
+- `says.spec.ts` checks that the app says what it knows, such as captions that repeat and lines that were not read
+- `drawing.spec.ts` uses the `lab` page to check that no look cuts, covers or shrinks words, that they stay readable on every background, and that one wrong letter stops every kind of file
 
 Safari and Firefox are not covered by these tests. [CONTRIBUTING.md](../CONTRIBUTING.md) has the commands.
 

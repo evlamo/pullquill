@@ -11,8 +11,8 @@ Mark a line in your own novel and get a finished video of it, ready to post. Mar
 - **The words can't drift.** A marked line is saved as a start and an end position, and its words are read from the book each time they are drawn. Before a file is saved, the words in the finished layout are compared with the book, and one different letter stops the save.
 - **The video is made on your device.** Each frame is drawn on a canvas and encoded with WebCodecs, in a worker where the browser allows it. The finished file is opened again and its size, frames and length are checked.
 - **What you preview is what you get.** One drawing function takes a scene and a time in milliseconds. The preview, the pictures and the video frames all come from it.
-- **Your book stays with you.** There is no server side. The page tells the browser to refuse every address but its own, and it keeps working with the internet off.
-- **It warns about spoilers.** With the whole book open, lines from the last quarter are flagged before you post them.
+- **Your book stays with you.** There is no server side. The browser refuses requests from the page to any other address, and the page keeps working with the internet off.
+- **It warns about spoilers.** With the whole book open, lines from the last quarter are flagged before you post them. A late line you retype, or meet again in a new edition, is still asked about.
 
 It is TypeScript and React, built to plain files. No AI reads your book, picks your words or makes your pictures. AI tools did help write the program code. [How it works inside](docs/how-it-works.md) has the rest.
 
@@ -68,6 +68,7 @@ There are seven looks, made for different genres. A series of up to nine books s
 - **Show me some lines** is a simple word pattern. Expect to skip most of what it finds.
 - Exact only means the words match the file you opened. Lines you retype are marked as your wording.
 - Work is saved in one browser on one device. Nothing is copied anywhere else, so make a backup.
+- Safari, and nearly every browser on an iPhone or iPad, may clear that work by itself. [WebKit writes](https://webkit.org/tracking-prevention/) that it deletes what a site's scripts stored "after 7 days of no user interaction with the website". Sites on the home screen are exempt. We read that on December 30, 2026 and have not tried it. Back up after every sitting there.
 
 ## Privacy
 

@@ -12,7 +12,7 @@ Have these ready:
 - Your cover as a JPG or PNG, up to 20 MB. You can do without it.
 - Any lines your readers have already highlighted. They are the best place to begin.
 
-Use a current Chrome, Edge or Safari on a computer. Avoid a private window, because many browsers refuse to save anything there.
+Use a current Chrome or Edge on a computer. Safari is not tested, and it may clear your work after a week without a visit. [Troubleshooting](troubleshooting.md#my-work-is-gone) says what is known about that. Avoid a private window, because many browsers refuse to save anything there.
 
 ## 1. Open your book
 
@@ -20,7 +20,7 @@ On the front page or the **Shelf**, press **Open a chapter** and choose your fil
 
 You can press **Paste text** on the Shelf instead. **Open as a chapter** treats what you paste as part of a book. **Use as lines** treats each line of the text as a line you have already picked.
 
-Along the top of the book you will see four steps: **Lines**, **Look**, **Pieces** and **Set**. You can go back and forth between them at any time. Everything saves as you work, and **Undo** goes back up to 100 steps.
+Along the top of the book you will see four steps: **Lines**, **Look**, **Pieces** and **Set**. You can go back and forth between them at any time. Everything saves as you work, and **Undo** goes back up to 100 steps, until you reload or work in a second tab.
 
 Pullquill fills in the title and your name when it can read them from the file. Plain text files often don't say. If it asks for **Book title** and **Pen name**, fill them in and press **Save**, or **Skip**.
 
@@ -106,7 +106,7 @@ Captions contain only what you gave them: the line, your title and name, the sho
 
 Under **Dates and files**, choose **First post** and a **Rhythm**: every day, every 2 days, every 3 days or once a week.
 
-Press **Download the set**. Files are made one after another, and you can keep working while the bar fills. Keep the tab open until it says **Saved to your downloads.** A post that can't be made is left out, and you are told why.
+Press **Download the set**. Files are made one after another, and you can keep working while the bar fills. Keep the tab open until it says **Your browser is saving it. Check your downloads.** Then look in your downloads folder before you close it. The ZIP holds the posts as they are on the screen when the last one is made. If you change or remove one while the bar fills, the change goes in too. A post that can't be made is left out, and you are told why.
 
 The ZIP holds:
 
@@ -127,13 +127,13 @@ Pullquill does not post, schedule or remind you.
 
 Go to the **Shelf** and press **Back up**. You get one ZIP named `pullquill-backup-` and the date. It holds your manuscripts, marks, covers and settings, so keep it private.
 
-To move to another browser or computer, open Pullquill there and press **Restore a backup**. Books that are only in one place are all kept. If a book is already on that shelf, the backup's copy of it takes its place, so don't restore an old backup over newer work.
+To move to another browser or computer, open Pullquill there and press **Restore a backup**. Books that are only in one place are all kept. If a book is already on that shelf and is not the same as in the backup, you are asked first. **Undo** stands in the note afterwards.
 
 Do this after every sitting. If you clear your browser's data, the backup is the only copy.
 
 ## When you revise the book
 
-Press the book's title, then **Replace with a new edition**, and choose the new file. Marks whose words are still in the book stay. If any are gone you get a list, and those lines say **Changed in the new edition.** No file is made from them until you mark them again.
+Press the book's title, then **Add chapters or a new edition**, and choose the new file. Marks whose words are still in the book stay. If any are gone you get a list, and those lines say **Changed in the new edition.** No file is made from them until you mark them again.
 
 ## When you write the next one
 

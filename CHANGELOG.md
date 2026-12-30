@@ -2,6 +2,33 @@
 
 What changed in Pullquill, newest first.
 
+## 1.1.2, December 30, 2026
+
+This version is about not losing work and not posting a spoiler by accident. Work saved by earlier versions, and their backups, open as before.
+
+### Fixed
+
+- One missing or damaged manuscript no longer stops a whole backup from being restored. Every whole book comes back, and a note names the one that is not whole. If a manuscript can't be read while a backup is made, that is said at once.
+- **Undo** after deleting a book stores its manuscript again, also when a second tab was open.
+- The warning about full storage stays until the text that did not fit is stored. If a manuscript was never stored, you are told at the next start which book it is.
+- A late line is still asked about after you retype it, paste it in your own words, bring in a new edition, or add a book to its series.
+- The ZIP of a set holds the posts as they are on the screen. Before, a post changed or removed while the files were being made went in as it was.
+- A post says **saved** only after its file was handed over, and no longer after its words or look change.
+- Settings changed in two tabs no longer undo each other.
+- Marking a suggested line no longer scrolls the list of suggestions away.
+- A Word file with tracked changes says that it was read as if you had accepted them all. The note was written before but never shown.
+
+### Changed
+
+- Restoring a backup asks first when a book on your shelf is not the same as in the backup, and the note afterwards has **Undo**.
+- **Paste lines** says how many lines were not read when you paste over 200, and tells you if you close it while a line still waits for an answer.
+- Notes after a download say what is known: your browser is saving the file, so check your downloads. On a phone, the note for a set says that it is a ZIP.
+- The app and the docs recommend Chrome or Edge, because Safari is not tested. In Safari and other browsers built on WebKit, the Shelf and Settings say that saved work may be cleared after 7 days without a visit.
+- The Set screen says how many different captions the posts have, marks the repeats, and points out a first day that has passed.
+- A note by the download button says when a video, carousel or graphic does not name your book.
+- **Replace with a new edition** is now called **Add chapters or a new edition**.
+- The front page says at the top that Pullquill is free, with no account and no watermark. Links shared elsewhere have a title and a picture.
+
 ## 1.1.1, December 30, 2026
 
 ### Fixed

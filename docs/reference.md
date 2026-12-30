@@ -61,7 +61,7 @@ Open them with **Details** on the Shelf or by pressing the book's title. They sa
 | Cover | JPG or PNG, up to 20 MB. Its colors are offered in Look. |
 | **This file is** | **One chapter or part**, or **The whole book**. Late lines are only flagged for a whole book. |
 | **Series** | Moves the book into another series, or **On its own**. |
-| **Replace with a new edition**, **Add the manuscript** | Swaps the text and keeps your marks. Lines whose words are gone are listed. |
+| **Add chapters or a new edition**, **Add the manuscript** | Swaps the text and keeps your marks. Lines whose words are gone are listed. |
 
 ## Lines
 
@@ -71,7 +71,7 @@ The book is on one side and the preview on the other. A strip beside the text sh
 |---|---|
 | Chapter menu, **A−**, **A+** | Move around the book and change the size of its text. |
 | Drag, double click, or tap first and last word | Mark a line. A double click takes the whole sentence. |
-| **Paste lines** | Looks up lines you already have. Names, titles and page numbers after a line are left off, and you are told. |
+| **Paste lines** | Looks up lines you already have. Names, titles and page numbers after a line are left off, and you are told. It reads 200 lines at a time and says how many were not read. |
 | **Show me some lines** | Suggests lines by a word pattern. **Mark it**, **Ten more**, **Close these**. |
 | Mood | Swoon, Banter, Ache, Danger or Heat. Used only to mix the set. |
 | **Whole sentence** | Widens the line to the sentence it is in. |
@@ -148,21 +148,22 @@ Tropes and hooks are your own words about the book, so they never say Exact.
 |---|---|
 | **Fill my set** | Adds posts until there are twelve. Every line is used once before any is used again. Late lines go last. |
 | **Vary the posts** | Neighbors take turns between the look's three backgrounds, and the words move a little up or down. |
+| **Same caption** | Marks a post whose caption is the same as that of a post before it. The number of different captions stands above the posts. |
 | **Caption**, **Copy caption**, **Back to the built caption** | The caption follows the line and the book until you edit it. |
 | **Background of this post**, **Words** | Change one post without changing the look. |
 | **Earlier**, **Later** | Move a post. On a computer you can also drag it. |
 | **Change it** | Opens the post in Pieces. |
 | **Swap** | Puts another line, or another kind of file, in this place. For single lines. |
 | **Remove** | Takes the post out. |
-| **First post**, **Rhythm** | Every day, every 2 days, every 3 days or once a week. Dates go into file names. |
-| **Download the set** | Makes every post, then one ZIP. |
+| **First post**, **Rhythm** | Every day, every 2 days, every 3 days or once a week. Dates go into file names. A first day that has passed is pointed out. |
+| **Download the set** | Makes every post, then one ZIP. Posts you change, add or remove while it works are in the ZIP as they are at the end. |
 
 A post that can't be made says why:
 
 | Tag | Reason | What to do |
 |---|---|---|
 | Words changed | The line is not in the new edition | Mark it again |
-| Needs another browser | This browser can't make video | Use Chrome, Edge or Safari on a computer, or make a carousel |
+| Needs another browser | This browser can't make video | Use Chrome or Edge on a computer, or make a carousel |
 | Only one slide | A carousel needs two | Make a graphic, or add a title or cover |
 | Over ten slides | Ten is the most | Remove some breaks, or use fewer lines |
 | Over a minute | 60 seconds is the most | Make a carousel, or use a shorter line |
@@ -221,12 +222,13 @@ Five things may change, and none of them changes a word:
 
 ## Backups
 
-**Back up** saves `pullquill-backup-YYYY-MM-DD.zip`, with your books, marks, covers, sets and settings. **Restore a backup** checks the whole file before it changes anything.
+**Back up** saves `pullquill-backup-YYYY-MM-DD.zip`, with your books, marks, covers, sets and settings. If a manuscript or cover can't be read, the backup is made without it and a note names it. **Restore a backup** checks the whole file before it changes anything. Every whole book is restored, and one that is not whole is named.
 
 What restoring does to work that is already there:
 
 - Books that are not in the backup stay as they are.
-- A book that is in both goes back to how it was in the backup, with its details, marks and posts. Lines you marked since then are kept. **Undo** reverses this.
+- A book whose manuscript is damaged in the backup is left as it is here.
+- A book that is in both goes back to how it was in the backup, with its details, marks and posts. Lines you marked since then are kept. If the two are not the same you are asked first, and **Undo** in the note reverses it.
 - Your settings, such as the pen name for new books, are replaced by the ones in the backup. **Undo** does not bring those back.
 
 The set ZIP you download for posting is a different file and can't be restored.
