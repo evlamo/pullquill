@@ -46,6 +46,8 @@ try {
   await page.setViewportSize({ width: 1200, height: 630 })
   await page.goto('http://localhost:4355/')
   await page.locator('.hero-stage video').evaluate(async (v: HTMLVideoElement) => { v.pause(); v.currentTime = v.duration * 0.6; await new Promise((ok) => { v.onseeked = ok }) })
+  // The sample passage would be cut off at the foot of a picture this wide.
+  await page.addStyleTag({ content: '.hero-text { display: none !important }' })
   await page.screenshot({ path: 'public/home/share.jpg', type: 'jpeg', quality: 86 })
 
   // App icons, from the drawing in public/icon.svg.

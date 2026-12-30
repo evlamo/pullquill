@@ -22,7 +22,7 @@ You can press **Paste text** on the Shelf instead. **Open as a chapter** treats 
 
 Along the top of the book you will see four steps: **Lines**, **Look**, **Pieces** and **Set**. You can go back and forth between them at any time. Everything saves as you work, and **Undo** goes back up to 100 steps, until you reload or work in a second tab.
 
-Pullquill fills in the title and your name when it can read them from the file. Plain text files often don't say. If it asks for **Book title** and **Pen name**, fill them in and press **Save**, or **Skip**.
+Pullquill fills in the title and your name when it can read them from the file. Plain text files often don't say. If it asks for **Book title** and **Pen name**, fill them in and press **Save**, or **Skip**. With no title and no cover, a note by the download button says that the video does not name your book.
 
 Then press the book's title at the top to open its details and check **This file is**. It should say **The whole book** if that is what you opened. Late lines are only flagged for a whole book.
 
