@@ -86,13 +86,9 @@ export type Standing =
   | { kind: 'own' }
   | { kind: 'changed' }
 
-/**
- * Exact is worked out every time, from the book and from what the layout will really draw.
- * receipt is the text the layout placed. If it is given and differs by one letter, the stamp goes.
- */
-export function standing(line: LineRef, book: Book | null, chapterOf: (pos: number) => number, receipt?: string): Standing {
+/** Exact is worked out every time, from the book. What the layout placed is compared in src/render/make.ts, before a file is saved. */
+export function standing(line: LineRef, book: Book | null, chapterOf: (pos: number) => number): Standing {
   const shown = showLine(line, book)
-  if (receipt !== undefined && receipt !== shown.text) return { kind: 'changed' }
   if (line.source === 'own' || !book) return { kind: 'own' }
   const printed = book.text.slice(line.start, line.end)
   if (printed !== line.words) return { kind: 'changed' }

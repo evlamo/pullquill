@@ -173,9 +173,9 @@ export function delivered(id: number): void {
 }
 
 /** The words each card must show, read from the book. */
-export function expected(piece: Piece, doc: Doc): { lineId?: string; text: string }[] {
+export function expected(piece: Piece, doc: Doc, book: typeof bookOf = bookOf): { lineId?: string; text: string }[] {
   const lines = linesIn(piece, doc)
-  const say = (l: Line) => showLine(l, bookOf(l.bookId)).text
+  const say = (l: Line) => showLine(l, book(l.bookId)).text
   if (piece.kind === 'trope' || piece.kind === 'seriesOrder') return []
   if (piece.kind === 'scene' && piece.format === 'graphic') return [{ text: lines.map(say).join(' ') }]
   const shown = piece.kind === 'line' ? lines.slice(0, 1) : lines

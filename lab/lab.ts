@@ -1,6 +1,7 @@
 /** Contact sheets of every look. A private page for the builder and tests, never part of the built app. */
 import { BlobSource, BufferTarget, CanvasSink, Conversion, Input, MP4, Mp4OutputFormat, Output, WEBM } from 'mediabunny'
 import { fillSet, mixSet } from '../src/kit/fill.ts'
+import { expected } from '../src/kit/jobs.ts'
 import { inspectVideo } from '../src/render/encode.ts'
 import { makePiece } from '../src/render/make.ts'
 import { SWEEP_BY } from '../src/looks/marked.ts'
@@ -116,7 +117,7 @@ function build(a: Ask, bookId: string = SAMPLE_JANE) {
   const piece: Piece = { id: 'lab', bookId, kind: a.kind ?? 'line', format: a.format ?? 'video', size: a.size ?? 'story', lineIds, breaks: a.breaks ? { [l.id]: a.breaks } : {}, seed: 77, ...(a.vary ? { mix: { ground: 0, place: a.vary, ...(a.placed ? { placed: true } : {}) } } : {}), hook: 'She came to teach. She stayed to burn it down.', tropes: ['Grumpy master', 'Forced proximity', 'A secret in the attic', 'Slow burn'] }
   const scene = compose(piece, { doc, book: (id) => books[id] ?? null, credit: a.credit ?? false })
   const c = new OffscreenCanvas(8, 8)
-  return { scene, p: prepare(scene, kit, c.getContext('2d')!), line: l }
+  return { scene, p: prepare(scene, kit, c.getContext('2d')!), line: l, words: expected(piece, doc, (id) => books[id] ?? null) }
 }
 
 /** The sharpest step in a picture, once its fine grain is averaged away. A soft glow gives 1 or 2, a line or a corner far more. */
@@ -149,9 +150,10 @@ const trailing = (toks: Tok[], { rows, runs, box, size }: Block): number => rows
 
 const b64 = async (b: Blob) => { const u = new Uint8Array(await b.arrayBuffer()); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t) }
 
-async function made(a: Ask) {
-  const { scene, p, line: l } = build(a)
-  const files = await makePiece(scene, { covers, expect: a.kind ? [] : [{ lineId: l.id, text: placedWords(p, l.id) }], video: a.webm ? 'webm' : 'mp4', progress: () => undefined, signal: new AbortController().signal })
+/** The drawing is compared with the book's own words, as in the app. `spoil` changes those words first, as a fault in the drawing would. */
+async function made(a: Ask, spoil = (t: string) => t) {
+  const { scene, p, words } = build(a)
+  const files = await makePiece(scene, { covers, expect: words.map((w) => ({ ...w, text: spoil(w.text) })), video: a.webm ? 'webm' : 'mp4', progress: () => undefined, signal: new AbortController().signal })
   return { files, p }
 }
 
@@ -183,6 +185,14 @@ const api = {
     const seen = a.format === 'video' || !a.format ? await inspectVideo(files[0]!.blob) : null
     const ms = performance.now() - started
     return { data: await b64(small ? await smaller(files[0]!.blob) : files[0]!.blob), type: files[0]!.blob.type, ms, total: p.total, words, seen }
+  },
+  /** Asks for a file of a line whose book differs from the drawing by one letter. Says how many files came out, and why not. */
+  async wrongLetter(a: Ask) {
+    try {
+      return { files: (await made(a, (t) => t.replace(/\p{L}(?=\P{L}*$)/u, (c) => (c === 'x' ? 'y' : 'x')))).files.length, says: '' }
+    } catch (e) {
+      return { files: 0, says: (e as Error).message }
+    }
   },
   /** Makes a carousel of six and says how many files came out. */
   async slides() {

@@ -693,6 +693,17 @@ test('a carousel of six takes under 3 seconds, and memory stays flat over 12 vid
   expect(seen[11]! - seen[1]!).toBeLessThan(30)
 })
 
+test('one letter that is not the book\'s stops every kind of file, and the right words let it through', async () => {
+  for (const ask of [{ look: 'marked', text: 'w4', format: 'video' }, { look: 'burn', text: 'w26', format: 'carousel' }, { look: 'thorn', text: 'w4', format: 'graphic', size: 'feed' }, { look: 'cold', text: 'w4', format: 'graphic', size: 'feed', kind: 'scene' }] as const) {
+    const [wrong, right] = await page.evaluate(async (a) => {
+      const lab = (window as unknown as W).lab
+      return [await lab.wrongLetter(a), (await lab.film(a)).type] as const
+    }, ask)
+    expect(wrong, ask.format).toEqual({ files: 0, says: 'The words on screen don’t match your book, so nothing was saved. Remove this line and mark it again.' })
+    expect(right, ask.format).toBe(ask.format === 'video' ? 'video/mp4' : 'image/png')
+  }
+})
+
 test('the finished file matches the preview at five moments, in every look', async () => {
   test.setTimeout(400_000)
   for (const look of LOOKS) {

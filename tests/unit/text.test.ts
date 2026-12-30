@@ -22,7 +22,7 @@ function mark(b: Book, words: string, extra: Partial<LineRef> = {}): LineRef {
   return { source: 'book', start, end: start + words.length, words, quotes: 'auto', ...extra }
 }
 const book = (text: string) => indexBook(openPasted(text).text)
-const std = (l: LineRef, b: Book, receipt?: string) => standing(l, b, (p) => chapterAt(b, p), receipt).kind
+const std = (l: LineRef, b: Book) => standing(l, b, (p) => chapterAt(b, p)).kind
 
 describe('opening the sample novels', () => {
   it('finds every chapter', () => {
@@ -167,9 +167,10 @@ describe('Exact', () => {
       const s = showLine(l, b)
       const body = s.text.slice(s.added.open.length, s.text.length - s.added.close.length)
       expect(body).toBe(b.text.slice(...r).replace(/\n/g, ' '))
-      expect(std(l, b, s.text)).toBe('exact')
-      const before = b.text[r[0] - 1]
-      expect(before === undefined || /[\s—“‘([]/.test(before) || /\p{L}|[^\s]/u.test(before)).toBe(true)
+      expect(std(l, b)).toBe('exact')
+      // The mark begins and ends at the edge of a word, never inside one.
+      const inside = (k: number) => /^[\p{L}\p{N}]{2}$/u.test(b.text.slice(k - 1, k + 1))
+      expect(inside(r[0]) || inside(r[1])).toBe(false)
     }), { numRuns: 5000 })
     check(jane)
     check(heights)
@@ -178,7 +179,7 @@ describe('Exact', () => {
   it('is lost when one letter or comma differs', () => {
     const l = mark(jane, 'Reader, I married him.')
     expect(std(l, jane)).toBe('exact')
-    expect(std(l, jane, 'Reader I married him.')).toBe('changed')
+    expect(std({ ...l, words: 'Reader I married him.' }, jane)).toBe('changed')
     expect(std({ ...l, words: 'Reader, I marries him.' }, jane)).toBe('changed')
     expect(std({ ...l, source: 'own' }, jane)).toBe('own')
   })

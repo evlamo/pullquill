@@ -8,10 +8,11 @@ import type { Scene } from '../../src/scene/types.ts'
  * What is saved is what the screen shows, and "saved" is said only of that.
  * Node has no canvas, so the drawing is replaced by a file that holds the words of its scene. The browser tests draw for real.
  */
-const drawing = vi.hoisted(() => ({ started: 0, held: [] as (() => void)[], hold: false }))
+const drawing = vi.hoisted(() => ({ expect: [] as unknown[], started: 0, held: [] as (() => void)[], hold: false }))
 vi.mock('../../src/render/make.ts', () => ({
-  makePiece: async (scene: Scene, o: { signal: AbortSignal }) => {
+  makePiece: async (scene: Scene, o: { signal: AbortSignal; expect: unknown[] }) => {
     drawing.started++
+    drawing.expect = o.expect
     if (drawing.hold) await new Promise<void>((ok) => { drawing.held.push(ok) })
     if (o.signal.aborted) throw new Error('stopped')
     const words = scene.cards.map((c) => (c.kind === 'words' ? c.toks.map((t) => t.text).join(' ') : c.kind)).join(' / ')
@@ -61,6 +62,12 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('a set', () => {
+  test('compares each drawing with the words of the book', async () => {
+    const { lines, posts } = await set(ONE)
+    makeOne(doc().pieces[posts[0]!]!)
+    await until(() => drawing.started === 1, 'a file is being made')
+    expect(drawing.expect).toEqual([{ lineId: lines[0], text: ONE }])
+  })
   test('has the captions and the order the screen shows when it is packed', async () => {
     const { id, posts } = await set(ONE, TWO, THREE)
     drawing.hold = true
