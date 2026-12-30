@@ -49,8 +49,8 @@ export const cold: LookDef = {
     ctx.fillRect(0, 0, w, h)
     const r = rng(p.scene.seed + index * 97)
     ctx.fillStyle = block
-    // The strip runs to its full length in the time the card has.
-    const run = p.scene.format === 'video' ? lerp(0.3, 1, clamp(ct / (card.dur * 0.97))) : 1
+    // The strip reaches its full length just before the card ends, so the moment used for a still picture shows it whole.
+    const run = p.scene.format === 'video' ? lerp(0.3, 1, clamp(ct / (card.dur * 0.9))) : 1
     if (card.spec.kind !== 'words') {
       if (!layClosing(p, index).shape) ctx.fillRect(0, 0, w * run, h * 0.055)
       return
