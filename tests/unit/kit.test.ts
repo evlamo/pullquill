@@ -405,7 +405,7 @@ describe('the set', () => {
 
   test('a caption uses only the author’s own words', () => {
     const p = piece({ lineIds: ['l0'] })
-    // Both marks are missing here, so none is added (E2). The line offers them instead.
+    // Both marks are missing here, so none is added. The line offers them instead.
     expect(captionFor(p, doc, book)).toBe('I am no bird; and no net ensnares me;\n\nJane Eyre, Charlotte Brontë\n\nexample.com\n\n#janeeyre #books')
     expect(captionFor({ ...p, caption: '' }, doc, book)).toBe('')
     expect(tidyTags('Romance, #romance  ##dark')).toBe('#Romance #dark')
@@ -711,7 +711,7 @@ describe('words that belong together', () => {
   test.each([
     ['I had been brave for nine years, and I was so tired of it.', 'so tired of it.'],
     ['“I’m not afraid of you.”', 'not afraid of you.”'],
-    // The three lines of review 6, and more of the same kind.
+    // Three lines that once broke badly, and more of the same kind.
     ['I was not the first wife. I was not even the first this year.', 'not even the first this year.'],
     ['She had three rules, and he was all of them.', 'he was all of them.'],
     ['“You ought to come, for the light is long and dawn is early this time of year.”', 'early this time of year.”'],
@@ -723,7 +723,7 @@ describe('words that belong together', () => {
     ['“I beg your pardon?”', 'beg your pardon?”'],
     ['“I love you, and I am so sick of it.”', 'so sick of it.”'],
     ['She had spent eleven years learning how to live without him and he undid it with one word.', 'undid it with one word.'],
-    // The two lines of review 7, and more of the same kind: what two sentences share is not the point, and a "not" is never left behind.
+    // Two lines that once broke badly, and more of the same kind: what two sentences share is not the point, and a "not" is never left behind.
     ['It was not love at first sight. It was not even polite at first sight.', 'not even polite at first sight.'],
     ['Nobody in our family dies quietly, and my sister was not going to be the first.', 'not going to be the first.'],
     ['I was afraid of the sea. He was married to the sea.', 'He was married to the sea.'],
@@ -1262,7 +1262,7 @@ describe('saved work', () => {
 
 describe('words that are one thing', () => {
   const groups = (text: string) => { const toks = tokenize(text); const { held } = groupsIn(toks); return toks.flatMap((t, k) => (held[k] ? [`${toks[k - 1]!.text} ${t.text}${held[k] === SEAM ? ' (seam)' : ''}`] : [])) }
-  // The lines of review 9, and more of the same kind.
+  // Lines that once broke badly, and more of the same kind.
   test.each([
     ['It took twenty thousand men and one stubborn cook to hold the bridge.', ['twenty thousand']],
     ['I have buried two husbands, sold three houses and lied to at least forty five priests.', ['forty five']],
@@ -1271,7 +1271,7 @@ describe('words that are one thing', () => {
     ['He owed me two hundred and fifty thousand crowns.', ['two hundred', 'hundred and (seam)', 'and fifty', 'fifty thousand']],
     ['We met at ten o’clock and parted at 3 a.m. sharp.', ['ten o’clock', '3 a.m.']],
     ['It cost 20 thousand and a horse.', ['20 thousand']],
-    // The lines of review 10: a time, a number with "and" in it, a height.
+    // Lines that once broke badly: a time, a number with "and" in it, a height.
     ['By half past nine I had a body, a badge and no breakfast.', ['half past', 'past nine']],
     ['She was one hundred and four and she still cheated at cards.', ['one hundred', 'hundred and', 'and four']],
     ['Six feet two of bad decisions walked into my bakery.', ['Six feet', 'feet two']],
@@ -1287,7 +1287,7 @@ describe('words that are one thing', () => {
     ['It was nineteen forty five, and we had stolen a tank.', ['nineteen forty', 'forty five,']],
     ['A thousand and one reasons to leave.', ['A thousand', 'thousand and', 'and one']],
     ['He slept in room 12 until the war.', ['room 12']],
-    // The lines of review 11, dates said day first, and more of the same kind.
+    // Lines that once broke badly, dates said day first, and more of the same kind.
     ['We met on the twenty-first of June.', ['the twenty-', 'twenty- first', 'first of (seam)', 'of June.']],
     ['On the twelfth of March he left.', ['the twelfth', 'twelfth of', 'of March']],
     ['It was the 3rd of May.', ['the 3rd', '3rd of', 'of May.']],

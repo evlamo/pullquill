@@ -228,7 +228,7 @@ test('S14 rows never strand a word or part a name, and a title that fits stays o
 })
 
 test('S14 in a short line each sentence has rows of its own, and nobody is cut from what they say', async () => {
-  // The twelve lines of review 5, and more of the same kind.
+  // Twelve lines that once broke badly, and more of the same kind.
   const short = ['I didn’t fall for him. I was pushed.', '“Mine,” he growled.', '“Yours,” she said.', '“Stay,” he begged.', 'He lied. I let him.', 'She ran. He followed.', 'I hated him. I married him.', '“Don’t go.” He went.', 'We were happy. It was a Tuesday.', 'He was dead. He was also late.', '“I hated you,” she said, “until I didn’t.”', '“You should be,” he said.',
     '“Come here,” said Teo.', 'He said, “Stay.” So I stayed.', '“No. Not again.”', '“Run,” the duke said. “Now.”', 'He kissed me. I kissed him back. We were doomed.', '“You’re late,” he said. “You’re dead,” I said.', 'The house was empty. The kettle was still warm.', '“I love you.” “I know.”']
   let n = 0
@@ -252,7 +252,7 @@ test('S14 in a short line each sentence has rows of its own, and nobody is cut f
 })
 
 const SIZES = [['video', 'story'], ['carousel', 'feed'], ['carousel', 'story'], ['graphic', 'feed'], ['graphic', 'square'], ['graphic', 'story'], ['graphic', 'wide']] as const
-/** The ten lines of review 6: a setup, then the punch line, in 13 to 16 words. */
+/** Ten lines that once broke badly: a setup, then the punch line, in 13 to 16 words. */
 const TWO = ['I was not the first wife. I was not even the first this year.', 'He said he would wait for me until spring. He did not say which one.', 'The letter was three lines long and it ruined me. I kept it anyway.', 'She had been dead for a week. It had not improved her manners at all.', 'My husband came home on a Tuesday. We had buried him the Friday before.', '“You said you would never come back here.” “I said a lot of things to you.”', 'There is one rule in this house. Nobody opens the blue door after dark.', 'I have loved you since the day we met. I have hated you slightly longer.', 'We were happy for exactly nine days. On the tenth I found the other ring.', 'The dragon was not the problem. The problem was the man who had named it.']
 
 test('S14 no row ends on the first words of a sentence, and up to twenty words each sentence has rows of its own', async () => {
@@ -281,7 +281,7 @@ test('S14 no row ends on the first words of a sentence, and up to twenty words e
   expect(n).toBeGreaterThan(2000)
 })
 
-/** The eight long lines of review 7. */
+/** Eight long lines. */
 const LONG = [
   '“I am no bird; and no net ensnares me; I am a free human being with an independent will, which I now exert to leave you.”',
   'I had promised my father that I would never set foot in the Marlowe house again, and I kept that promise for eleven years, until the night the Marlowe house caught fire.',
@@ -292,7 +292,7 @@ const LONG = [
   '“I don’t need you to be good,” she said. “I need you to be here, on time, with the shovel.”',
   'The sea took my brother in March, my father in May, and in June it had the nerve to send me a man who could not swim.',
 ]
-/** The conversation of review 7, and one with turns of very different length. */
+/** A short conversation, and one with turns of very different length. */
 const TALKS = [
   ['“You’re early,” she said.', '“You’re armed.”', '“I’m always armed. You’re never early.”', '“I missed you.” He put down the flowers. “I also missed the last boat.”', 'She put down the sword.'],
   ['“Stay.”', '“You know I can’t, not with the river this high and your brother waiting at the ferry with a gun.”', '“Then take the horse.”'],
@@ -321,7 +321,7 @@ test('S14 S20 letters do not jump in size inside a video, a carousel or a conver
   expect(Math.min(...r.film)).toBeGreaterThan(75)
 })
 
-/** The fifteen lines of review 7, and more of the same kind. */
+/** Fifteen lines that once broke badly, and more of the same kind. */
 const COMMAS = ['If the sea wants me back, it can come and ask.', 'I have buried three husbands, and I only meant to bury two.', 'If you want the crown, take it off my head.', 'When the bells stopped, we knew he was lying.', 'She loved him, which was her second mistake.', 'He was a good man, so I left him alone.', 'By the time he looked up, I had stolen his watch.', 'I was never lost, I was only early.', 'You are not my enemy, but you are standing where he stood.', 'Every night he locked the gate, and every night I climbed it.', 'He asked for the truth, so I gave him the salt instead.', 'If this is a dream, do not let him wake me.', 'I kept the ring, sold the house and forgave no one.', 'As far as curses go, this one had good hair.', 'He could have my hand, but he would never have the map.',
   'He smiled; I reached for the salt.', 'After the funeral, everyone danced.', 'He said nothing, which told me everything.', 'No, my lord, I will not marry you before breakfast.', 'My darling, my enemy, my only friend, come home.', 'The key was under the mat, the knife was under the bed, and I was under no illusions.', 'He smelled of cedar and gunpowder, and I had always been weak for cedar.', '“If I kiss you now,” he said, “we lose the war.”']
 
@@ -337,7 +337,7 @@ test('S14 a row does not run past a comma to end a word or two later', async () 
   }
 })
 
-/** The lines of review 8 with a hyphen or a typed dash, and more of the same kind. */
+/** Lines with a hyphen or a typed dash, and more of the same kind. */
 const HYPHENS = ['The last time I saw Elias Thornbury-Vane, he was on fire.', 'Nobody says no to Anna-Lise Hartwell twice.', 'I married Lord Ashcombe-Reyes for his library.', 'It was a well-mannered murder.', 'Everyone feared my mother-in-law, even the wolves.', 'I should have run - instead, I asked his name.',
   'I should have run – instead, I asked his name.', 'I should have run--instead, I asked his name.', 'He was a well-to-do, good-for-nothing, happy-go-lucky thief.', '“W-w-wait,” she said.', 'The war of 1914–18 took his left hand and his good-looking brother.', 'I waited . . . and nobody came to the half-open door.', '“—and then he left,” she said. “Half-naked.”']
 
@@ -380,7 +380,7 @@ test('S20 one turn does not make a whole conversation small', async () => {
   }
 })
 
-/** The four conversations of review 9, where one turn is long, and more of the same kind. */
+/** Four conversations where one turn is long, and more of the same kind. */
 const LONG_TURNS = [
   ['“Swear it.”', '“On what?”', '“On something you’d actually miss.”', '“Then I swear it on you, and on every morning I have left, and may the gods be watching closely.”'],
   ['“I waited at that station for three hours with your suitcase, your cat and your mother.”', '“How was the cat?”'],
@@ -426,7 +426,7 @@ const NUMBERS = ['He laughed, and he had the kind of smile that made a person fo
   'Ninety nine of them came back, and not one would say what they had seen.', 'He owed me fifty thousand crowns, a horse and an apology.', 'We left at ten o’clock with six hundred men and came home at dawn with nine.', 'She had been dead for one hundred and twelve years and she still hated the curtains.',
   'By half past nine I had a body, a badge and no breakfast.', 'She was one hundred and four and she still cheated at cards.', 'Six feet two of bad decisions walked into my bakery at 5:58 a.m. and asked for decaf.',
   'Come to the boathouse at quarter to midnight, and come alone.', 'He was six foot four and he cried at the puppet show.', 'I waited two and a half years for him to finish that sentence.', 'At seven thirty the bells began, and by nine thirty nobody was left to ring them.', 'I died at ten past three, and by twenty past four I was bored of it.', 'It was nineteen forty five, and my grandmother had just stolen a tank.', 'There were a thousand and one reasons to leave and I had married the one to stay.', 'On June 21 the sun forgot to set.',
-  // The lines of review 11, dates said day first, and more of the same kind.
+  // Lines that once broke badly, dates said day first, and more of the same kind.
   'On the twenty-first of June the letter had said: come before the roof does.', 'We were married on the twenty-first of September in the rain.',
   'We were married on the twenty-first of June, and by the twelfth of March I was a widow.', 'He came back on the 3rd of May with somebody else’s ring.', 'The third of May was a Tuesday, and nobody told the dead.', 'Meet me on Friday the thirteenth, and do not bring flowers.', 'In the summer of 1893 the river gave back everything it had taken.', 'She kissed me on New Year’s Eve and denied it by the first of January.', 'My mother died on 3 May 1911, and the clocks have been wrong since.', 'On the fifth of the month he paid the rent and on the sixth he burned the house.']
 /** What must stand in one row of those lines. */
@@ -529,7 +529,7 @@ test('S14 at least 40 px stay free between the words, with their line, and the t
 })
 
 test('S14 a row does not end on a small word that belongs to the next one', async () => {
-  // The two lines of review 6 in every lettering, and the ten above in all but the largest.
+  // Two hard lines in every lettering, and the ten above in all but the largest.
   const cards = await page.evaluate(([looks, sizes, two]) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => sizes.flatMap(([format, size]) => ([0, 1, 2] as const).flatMap((lettering) => ['“Not in front of the dragon,” she hissed.', 'She put the lamp down between them so that he would have to look at it and not at her, and he looked at her anyway.', ...(lettering < 2 ? two : [])].flatMap((say) => lab.rows({ look, format, size, lettering, text: 'own', say }).filter((c) => c.rows.length).map((c) => ({ rows: c.rows, name: `${look} ${format} ${size} ${lettering}: ${c.rows.join(' / ')}` }))))))

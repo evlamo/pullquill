@@ -1,6 +1,6 @@
 import { paraAt, type Book } from './book.ts'
 
-/** The rules in section 5 of the spec. When they can't decide, nothing is changed and the author is asked. */
+/** Decides which quotation marks a line needs. When the rules can't decide, nothing is changed and the author is asked. */
 
 type Family = 'curly2' | 'curly1' | 'straight2' | 'straight1' | 'low' | 'angle' | 'angleIn'
 

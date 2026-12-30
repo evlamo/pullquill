@@ -443,7 +443,7 @@ test('S26 the set uses every marked line, varies its posts, names conversations,
   expect(Object.keys(zip).some((n) => /^01_the-keepers-light_conversation_video_/.test(n))).toBe(true)
 })
 
-/** Laptops, large screens, tablets both ways up, and phones: the sizes of review 11 and two wide low ones. */
+/** Laptops, large screens, tablets both ways up, and phones: common sizes and two wide low ones. */
 const WINDOWS = [[1280, 800], [1366, 768], [1440, 900], [1536, 864], [1680, 1050], [1920, 1080], [1920, 970], [2560, 1440], [2200, 1200], [1024, 768], [1024, 1366], [820, 1180], [834, 1112], [768, 1024], [744, 1133], [912, 1368], [600, 960], [430, 932], [390, 844], [320, 640], [1280, 500], [844, 390], [667, 375]] as const
 
 test('S23 every preview and picture keeps the shape of its file, at every window size', async ({ page }) => {
