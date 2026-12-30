@@ -271,6 +271,8 @@ input[type=range]::-moz-range-thumb { width: 6px; height: 20px; background: #fff
 .line-state { font-size: 15px; line-height: 22px }
 .line-more { display: grid; gap: 12px; padding: 12px 0 8px }
 .line-more .check { padding: 4px 0; min-height: 36px }
+/* With no box to see, its words start where the words above and below start. */
+.line-more .btn.quiet:first-child { margin-left: -13px }
 .ideas { padding: 8px 16px 16px; display: grid; gap: 12px; border-top: 1px solid var(--hair) }
 .ideas li { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--hair) }
 .ideas li > span { font: 17px/24px "PQ Page", Georgia, serif }
