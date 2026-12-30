@@ -1143,7 +1143,7 @@ describe('saved work', () => {
     const p = keepPiece(linePiece(useStore.getState().doc, useStore.getState().doc.lines[l]!))
     editLine(l, { mood: 'ache' })
     undo()
-    markMade([p.id])
+    markMade([{ id: p.id }])
     redo()
     expect(useStore.getState().doc.lines[l]!.mood).toBe('ache')
     expect(useStore.getState().doc.pieces[p.id]!.madeAt).toBeGreaterThan(0)

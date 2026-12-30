@@ -434,7 +434,7 @@ export function pieceFor(doc: Doc, rec: BookRec, kind: PieceKind, format: Format
     if (has.format === format || !inSet.includes(has)) return inFormat(has, format)
     // A post stays the kind of file it is. The same words as another kind are another post, once they are added.
     const id = draftId(has.id, format)
-    return [...inSet, doc.pieces[id]].find((p) => p?.format === format && sameSays(p, has)) ?? { ...inFormat(has, format), id, caption: undefined, madeAt: undefined }
+    return [...inSet, doc.pieces[id]].find((p) => p?.format === format && sameSays(p, has)) ?? { ...inFormat(has, format), id, caption: undefined, madeAt: undefined, madeOf: undefined }
   }
   const made = goesOn(doc.pieces[draftId(rec.id, kind)])
   if (!kind.startsWith('series')) return inFormat(made ?? freshPiece(rec, kind, format, kind === 'scene' && line ? [line.id] : []), format)
@@ -534,12 +534,12 @@ export function movePiece(bookId: string, id: string, to: number): void {
   })
 }
 
-/** Notes that a piece was downloaded, without adding a step to undo. */
-export function markMade(ids: string[]): void {
+/** Notes that the file of a piece was handed over, and what it showed, without adding a step to undo. */
+export function markMade(made: { id: string; of?: string }[]): void {
   const madeAt = Date.now()
   note((d) => {
-    const seen = ids.filter((id) => d.pieces[id])
-    return { ...d, pieces: { ...d.pieces, ...Object.fromEntries(seen.map((id) => [id, { ...d.pieces[id]!, madeAt }])) } }
+    const seen = made.filter((m) => d.pieces[m.id])
+    return { ...d, pieces: { ...d.pieces, ...Object.fromEntries(seen.map((m) => [m.id, { ...d.pieces[m.id]!, madeAt, madeOf: m.of }])) } }
   })
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { cancel, canShare, closeJob, retry, saveOut, share, useJobs, type Job } from '../kit/jobs.ts'
+import { cancel, canShare, closeJob, delivered, retry, saveOut, share, useJobs, type Job } from '../kit/jobs.ts'
 import { groups } from '../kit/ready.ts'
 import { useStore } from '../store/store.ts'
 import { Button, once, useDevice } from './bits.tsx'
@@ -86,8 +86,8 @@ function Finished({ job }: { job: Job }) {
         {sheet === 'failed' && <span className="bad">Your phone did not open its share sheet. Save the file instead, or try once more.</span>}
       </div>
       <div className="row tight">
-        {phone && sheet && <Button main onClick={() => void saveOut(out).then(() => setSheet('saved'))}>Save the file</Button>}
-        {phone && <Button main={!sheet} onClick={() => void share(out).then((r) => setSheet(r === 'failed' ? r : ''))}>Save or share</Button>}
+        {phone && sheet && <Button main onClick={() => void saveOut(out).then(() => { delivered(job.id); setSheet('saved') })}>Save the file</Button>}
+        {phone && <Button main={!sheet} onClick={() => void share(out).then((r) => { if (r === 'shared') delivered(job.id); setSheet(r === 'failed' ? r : '') })}>Save or share</Button>}
         {open && out && !phone && <Button small onClick={() => void saveOut(out)}>Save again</Button>}
         {(failed.length > 0 || job.says) && <Button small onClick={() => retry(job.id)}>{failed.length ? `Try ${failed.length === 1 ? 'that one' : 'those'} again` : 'Try again'}</Button>}
         {!open && <Button small quiet onClick={() => setOpen(true)}>More</Button>}

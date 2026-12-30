@@ -9,11 +9,11 @@ import { showLine } from '../text/shown.ts'
 import { compose, coversIn, linesIn } from '../scene/compose.ts'
 import { inMarks, kindName, pieceLabel } from './caption.ts'
 import { baseName, named, postDate, safeName, saveFile, zipSet } from './export.ts'
-import { stopOf } from './ready.ts'
+import { stampOf, stopOf } from './ready.ts'
 
 /** Files are made one after another, so memory stays flat and the page stays quick. */
 
-export interface Item { piece: Piece; label: string; /** "left" was known before the start: it can't be made as it is. */ state: 'waiting' | 'making' | 'done' | 'failed' | 'left'; part: number; says?: string; files?: Made[] }
+export interface Item { piece: Piece; label: string; /** "left" was known before the start: it can't be made as it is. */ state: 'waiting' | 'making' | 'done' | 'failed' | 'left'; part: number; says?: string; files?: Made[]; of?: string; key?: string }
 export interface Job {
   id: number
   kind: 'one' | 'set'
@@ -33,6 +33,7 @@ export interface Job {
 const SAME_PRESS_MS = 1000
 
 const BOOK_GONE = 'The book was deleted, so its files were not made. Nothing was saved.'
+const ALL_REMOVED = 'Its posts were taken out of the set. Nothing was saved.'
 const NOT_SAVED = 'The files were made, but saving them went wrong. Nothing is lost.'
 
 export const useJobs = create<{ jobs: Job[]; asked: boolean }>(() => ({ jobs: [], asked: false }))
@@ -57,19 +58,38 @@ export function makeSet(bookId: string): void {
 }
 
 function add(kind: Job['kind'], bookId: string, pieces: Piece[]): void {
-  const { doc, video } = useStore.getState()
   // The same files are never made twice at once, and two quick presses are one.
   const same = (j: Job) => j.kind === kind && j.bookId === bookId && (kind === 'set' || j.items[0]?.piece.id === pieces[0]?.id)
   if (getState().jobs.some((j) => same(j) && (j.state === 'running' || j.state === 'packing' || Date.now() - j.at < SAME_PRESS_MS))) return
-  const label = (p: Piece) => (p.kind === 'line' ? inMarks(pieceLabel(p, doc, bookOf, 48)) : `${kindName(p)}: ${pieceLabel(p, doc, bookOf, 48)}`)
-  const items = pieces.map((piece): Item => {
-    const says = stopOf(piece, doc, bookOf, video)?.says
-    return { piece, label: label(piece), state: says ? 'left' : 'waiting', part: 0, says }
-  })
+  const items = pieces.map(asItem)
   const job: Job = { id: nextId++, kind, bookId, label: kind === 'set' ? 'Your set' : items[0]!.label, items, state: 'running', at: Date.now() }
   setState((s) => ({ jobs: [...s.jobs.filter((j) => j.state === 'running' || j.state === 'packing'), job] }))
   stops.set(job.id, new AbortController())
   void run()
+}
+
+function asItem(piece: Piece): Item {
+  const { doc, video } = useStore.getState()
+  const label = pieceLabel(piece, doc, bookOf, 48)
+  const says = stopOf(piece, doc, bookOf, video)?.says
+  return { piece, label: piece.kind === 'line' ? inMarks(label) : `${kindName(piece)}: ${label}`, state: says ? 'left' : 'waiting', part: 0, says }
+}
+
+/** All that decides how the file of a piece comes out. */
+const keyOf = (piece: Piece, s = useStore.getState()): string => [stampOf(piece, s.doc), s.settings.credit, ...linesIn(piece, s.doc).map((l) => s.doc.books[l.bookId]?.edition)].join()
+
+/** The set as it is on the screen now. A file is kept only while its post still shows the same. */
+function asOnScreen(job: Job): Item[] {
+  const { doc } = useStore.getState()
+  const had = new Map(job.items.map((it) => [it.piece.id, it]))
+  return (doc.books[job.bookId]?.pieceIds ?? []).flatMap((id) => {
+    const piece = doc.pieces[id]
+    if (!piece) return []
+    const now = asItem(piece)
+    const it = had.get(id)
+    const { state, part, says, files, of, key } = it ?? now
+    return [now.state !== 'left' && it && (state === 'failed' || (state === 'done' && key === keyOf(piece))) ? { ...now, state, part, says, files, of, key } : now]
+  })
 }
 
 /** Stops a job for good. Without a reason, the author asked for it. */
@@ -117,9 +137,8 @@ async function makeItem(id: number, n: number, given: Piece): Promise<void> {
   const signal = stops.get(id)!.signal
   patchItem(id, n, { state: 'making' })
   try {
-    const { files, piece } = await makeFiles(given, (part) => patchItem(id, n, { part }), signal)
-    patchItem(id, n, { state: 'done', part: 1, files })
-    markMade([piece.id])
+    const { files, piece, of, key } = await makeFiles(given, (part) => patchItem(id, n, { part }), signal)
+    patchItem(id, n, { state: 'done', part: 1, files, piece, of, key })
   } catch (e) {
     if (signal.aborted) return
     patchItem(id, n, { state: 'failed', says: e instanceof Error && e.message ? e.message : 'Something went wrong while making this one.' })
@@ -144,7 +163,13 @@ export async function makeFiles(given: Piece, progress: (part: number) => void, 
     if (pic) covers[key] = pic
   }
   const files = await makePiece(scene, { covers, expect: expected(piece, s.doc), video: s.video === 'checking' ? 'none' : s.video, progress, signal })
-  return { files, piece }
+  return { files, piece, of: stampOf(piece, s.doc), key: keyOf(piece, s) }
+}
+
+/** The files are with the author now: saved, or shared from a phone. Only then a post is called saved. */
+export function delivered(id: number): void {
+  const items = getState().jobs.find((j) => j.id === id)?.items ?? []
+  markMade(items.flatMap((it) => (it.files ? [{ id: it.piece.id, of: it.of }] : [])))
 }
 
 /** The words each card must show, read from the book. */
@@ -157,8 +182,16 @@ export function expected(piece: Piece, doc: Doc): { lineId?: string; text: strin
   return shown.map((l) => ({ lineId: l.id, text: say(l) }))
 }
 
-async function finish(job: Job): Promise<void> {
+async function finish(asked: Job): Promise<void> {
   const { doc } = useStore.getState()
+  let job = asked
+  if (job.kind === 'set' && doc.books[job.bookId]) {
+    // The author can go on working while the files are made. What was changed meanwhile is made again before it is packed.
+    job = { ...job, items: asOnScreen(job) }
+    if (!job.items.length) return cancel(job.id, ALL_REMOVED)
+    patch(job.id, () => ({ items: job.items }))
+    if (job.items.some((it) => it.state === 'waiting')) return
+  }
   const good = job.items.filter((it) => it.files)
   if (!good.length) return patch(job.id, () => ({ state: 'done' }))
   patch(job.id, () => ({ state: 'packing' }))
@@ -175,8 +208,10 @@ async function finish(job: Job): Promise<void> {
   // Cancelled while packing: nothing is saved.
   if (!getState().jobs.some((j) => j.id === job.id && j.state === 'packing')) return
   // On a phone the author presses Save or share, because a page may only open the share sheet on a press.
-  if (!canShare(out)) await saveOut(out)
+  const sheet = canShare(out)
+  if (!sheet) await saveOut(out)
   patch(job.id, () => ({ state: 'done', out }))
+  if (!sheet) delivered(job.id)
   setState({ asked: true })
 }
 

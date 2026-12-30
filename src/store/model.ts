@@ -98,6 +98,8 @@ export interface Piece {
   /** Missing until the author edits it. Until then the caption follows the line and book. */
   caption?: string
   madeAt?: number
+  /** What the file showed when it was saved (stampOf). Once the post shows something else, it is no longer "saved". */
+  madeOf?: string
   /** Its place in the set, while it has nothing to say and is out of it. */
   place?: number
 }

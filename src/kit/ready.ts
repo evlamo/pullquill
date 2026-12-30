@@ -1,7 +1,7 @@
 import { compose, linesIn, MOST_SLIDES } from '../scene/compose.ts'
 import { specMs, TOO_LONG_MS } from '../scene/words.ts'
 import type { VideoKind } from '../render/encode.ts'
-import type { Doc, Piece } from '../store/model.ts'
+import { seedOf, type Doc, type Piece } from '../store/model.ts'
 import type { Book } from '../text/book.ts'
 import { standing } from '../text/shown.ts'
 
@@ -34,6 +34,15 @@ export function stopOf(piece: Piece, doc: Doc, book: (id: string) => Book | null
   const ms = cards.reduce((n, c) => n + specMs(c, settings.pace), 0)
   return ms > TOO_LONG_MS ? { tag: 'Over a minute', one: 'runs over a minute', some: 'run over a minute', says: `This would run ${Math.round(ms / 1000)} seconds, and apps like 60 or less. Make a carousel from it, or choose a shorter line.` } : null
 }
+
+/** A short sign for all a post shows. It is read from the marks alone, so it is the same whether or not a manuscript is open. */
+export function stampOf(piece: Piece, doc: Doc): string {
+  const shows = JSON.stringify([compose(piece, { doc, book: () => null, credit: false }), linesIn(piece, doc).map((l) => [l.words, l.quotes, l.capitals ?? false])])
+  return `${shows.length.toString(36)}-${seedOf(shows).toString(36)}`
+}
+
+/** Its file was handed over, and the post still shows what is in that file. Older versions did not note what that was. */
+export const savedAsIs = (piece: Piece, doc: Doc): boolean => !!piece.madeAt && (piece.madeOf === undefined || piece.madeOf === stampOf(piece, doc))
 
 /** Sorts a list into groups that share a key, in the order they first come. */
 export function groups<T>(list: T[], key: (x: T) => string): T[][] {

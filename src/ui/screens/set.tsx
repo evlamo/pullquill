@@ -3,7 +3,7 @@ import { anyOf, captionFor, ended, FORMATS, kindName, pieceLabel, sizedName, typ
 import { niceDate, postDate } from '../../kit/export.ts'
 import { fillSet, lateLast, linesOutside, missingMoods, pieceIsLate, SET_AIM } from '../../kit/fill.ts'
 import { makeSet, useJobs } from '../../kit/jobs.ts'
-import { leftOut, stopOf } from '../../kit/ready.ts'
+import { leftOut, savedAsIs, stopOf } from '../../kit/ready.ts'
 import { LOOKS } from '../../looks/index.ts'
 import { PLACES, settingsFor } from '../../scene/compose.ts'
 import { FRAMES, type Format, type Step } from '../../scene/types.ts'
@@ -102,7 +102,7 @@ export function SetScreen({ w }: { w: Work }) {
                 <Still piece={p} />
                 <span className="hide">Post {n + 1}: {typeName(p)}. {pieceLabel(p, doc, bookOf, 60)}</span>
               </button>
-              <span className="run-under"><b>{n + 1}</b> {p.kind === 'line' ? sizedName(p) : kindName(p)}{p.madeAt ? ', saved' : ''}<br />{date ? niceDate(date) : ''}{pieceIsLate(p, doc, bookOf) ? <em> Late</em> : null}{stops[n] ? <em> {stops[n].tag}</em> : null}</span>
+              <span className="run-under"><b>{n + 1}</b> {p.kind === 'line' ? sizedName(p) : kindName(p)}{savedAsIs(p, doc) ? ', saved' : ''}<br />{date ? niceDate(date) : ''}{pieceIsLate(p, doc, bookOf) ? <em> Late</em> : null}{stops[n] ? <em> {stops[n].tag}</em> : null}</span>
             </li>
           )
         })}

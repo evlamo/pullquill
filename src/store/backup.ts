@@ -220,7 +220,7 @@ function readDoc(d: Any): Doc {
     breaks: o.breaks ? table(o.breaks, 'a break', () => []) : {}, seed: whole(o.seed, 0, 2 ** 31, 1),
     ...(typeof o.hook === 'string' ? { hook: text(o.hook, 300) } : {}), ...(Array.isArray(o.tropes) ? { tropes: list(o.tropes).slice(0, 5).map((t) => text(t, 120)) } : {}),
     ...(o.pace === 0 || o.pace === 1 || o.pace === 2 ? { pace: o.pace } : {}), ...(o.mix ? { mix: readMix(o.mix as Any) } : {}), ...(Array.isArray(o.swapped) ? { swapped: ids(o.swapped, 'a piece') } : {}),
-    ...(typeof o.caption === 'string' ? { caption: text(o.caption, 10_000) } : {}), ...(typeof o.madeAt === 'number' ? { madeAt: num(o.madeAt, 0, 1e15, 0) } : {}), ...(typeof o.place === 'number' ? { place: whole(o.place, 0, 5000, 0) } : {}),
+    ...(typeof o.caption === 'string' ? { caption: text(o.caption, 10_000) } : {}), ...(typeof o.madeAt === 'number' ? { madeAt: num(o.madeAt, 0, 1e15, 0) } : {}), ...(typeof o.madeOf === 'string' ? { madeOf: text(o.madeOf, 40) } : {}), ...(typeof o.place === 'number' ? { place: whole(o.place, 0, 5000, 0) } : {}),
   }))
   for (const p of Object.values(pieces)) {
     if (!books[p.bookId]) { delete pieces[p.id]; continue }
