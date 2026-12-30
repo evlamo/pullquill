@@ -211,7 +211,7 @@ function readDoc(d: Any): Doc {
     ...(o.capitals === true ? { capitals: true } : {}), ...(o.lateCleared === true ? { lateCleared: true } : {}), ...(o.aside === true ? { aside: true } : {}),
     ...(Array.isArray(o.stress) ? { stress: places(o.stress) } : {}),
     ...(['swoon', 'banter', 'ache', 'danger', 'heat'].includes(o.mood as string) ? { mood: o.mood as Line['mood'] } : {}),
-    ...(o.note === 'yours' || o.note === 'retyped' ? { note: o.note } : {}),
+    ...(o.note === 'yours' || o.note === 'retyped' ? { note: o.note } : {}), ...(typeof o.near === 'number' ? { near: whole(o.near, 0, 1e9, 0) } : {}),
   }))
   for (const l of Object.values(lines)) if (!books[l.bookId]) delete lines[l.id]
   const pieces = table<Piece>(d.pieces, 'a piece', (o, key) => ({

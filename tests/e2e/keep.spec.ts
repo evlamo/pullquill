@@ -1,4 +1,5 @@
-import { strFromU8, unzipSync, zipSync } from 'fflate'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
+import { readFileSync } from 'node:fs'
 import { CHAPTER, docx, para, run } from '../files.ts'
 import { APP, bytesOf, download, expect, mark, openChapter, openFile, sound, test } from './help.ts'
 
@@ -78,4 +79,30 @@ test('a manuscript that did not fit keeps the warning up, and a restart names it
   await expect(page.getByText('This browser did not keep the manuscript of “The Keeper’s Light”. The marks and captions are here. Open the book and add the file again.')).toBeVisible()
   await expect(page.locator('.book-row')).toContainText('No manuscript, 1 line')
   await sound(page, 'a manuscript that was not kept')
+})
+
+test('a late line that is retyped, or pasted and kept in the author’s words, is still asked about', async ({ page }) => {
+  await openFile(page, 'jane.txt', strToU8(readFileSync('tests/fixtures/jane-eyre.txt', 'utf8')), 'text/plain')
+  await page.waitForURL('**/lines')
+  const paste = async (words: string) => {
+    await page.getByRole('button', { name: 'Paste lines' }).click()
+    await page.getByRole('dialog').getByRole('textbox').fill(words)
+    await page.getByRole('button', { name: 'Find them in my book' }).click()
+  }
+  const asks = page.getByText('Late in the book. Could it spoil anything?')
+  await paste('Reader, I married him.')
+  await expect(asks).toBeVisible()
+  await page.getByRole('button', { name: 'Retype it' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('Reader, I wedded him.')
+  await page.getByRole('button', { name: 'Use these words' }).click()
+  await expect(page.locator('.line-list')).toContainText('Your wording.')
+  await expect(asks).toBeVisible()
+  // The answer was about these words. Other words are asked about again.
+  await page.getByRole('button', { name: 'It gives nothing away' }).click()
+  await expect(asks).toHaveCount(0)
+  await paste('I have now been married ten years. I know what it is to live entirely for and with what I love best on the earth.')
+  await page.getByRole('button', { name: 'Keep my wording' }).click()
+  await expect(page.locator('.line-list')).toContainText('love best on the earth')
+  await expect(asks).toBeVisible()
+  await sound(page, 'a retyped late line')
 })

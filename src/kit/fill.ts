@@ -1,16 +1,31 @@
-import { compose } from '../scene/compose.ts'
+import { compose, linesIn } from '../scene/compose.ts'
 import type { Format } from '../scene/types.ts'
 import { isLost, MOODS, newId, seedOf, type BookRec, type Doc, type Line, type Mix, type Mood, type Piece } from '../store/model.ts'
 import { isLate, type Book } from '../text/book.ts'
+import { matchLine } from '../text/match.ts'
 
 export const SET_AIM = 12
 
-export const lineIsLate = (line: Line, rec: BookRec, book: Book | null): boolean =>
-  !!book && line.source === 'book' && !line.lateCleared && isLate(book, rec.scope, line.start)
+export function lineIsLate(line: Line, rec: BookRec, book: Book | null): boolean {
+  if (!book || line.lateCleared || rec.scope !== 'whole') return false
+  const place = line.near ?? (line.source === 'book' ? line.start : line.note === 'retyped' ? lookUp(line, book) : null)
+  return place !== null && isLate(book, rec.scope, place)
+}
+
+const found = new WeakMap<Line, { book: Book; at: number | null }>()
+/** A line retyped with an older version did not keep its place, so the words closest to it are looked up, once. */
+function lookUp(line: Line, book: Book): number | null {
+  let f = found.get(line)
+  if (f?.book !== book) {
+    const m = matchLine(line.words, book)
+    found.set(line, (f = { book, at: m.kind === 'none' ? null : m.start }))
+  }
+  return f!.at
+}
 
 /** The lines of a piece that may give something away, each judged by its own book: a series piece quotes several. */
 export const lateLines = (piece: Piece, doc: Doc, bookOf: (id: string) => Book | null): Line[] =>
-  piece.lineIds.map((id) => doc.lines[id]).filter((l): l is Line => !!l && lineIsLate(l, doc.books[l.bookId]!, bookOf(l.bookId)))
+  linesIn(piece, doc).filter((l) => lineIsLate(l, doc.books[l.bookId]!, bookOf(l.bookId)))
 
 export const pieceIsLate = (piece: Piece, doc: Doc, bookOf: (id: string) => Book | null): boolean => lateLines(piece, doc, bookOf).length > 0
 
@@ -25,7 +40,7 @@ function formatsFor(l: Line, video: boolean): Format[] {
 
 /** Lines the author chose that are in no piece of the set. Lines that only came along with a conversation do not count. */
 export function linesOutside(doc: Doc, rec: BookRec, lines: Line[]): Line[] {
-  const used = new Set(setOf(doc, rec).flatMap((p) => p.lineIds))
+  const used = new Set(setOf(doc, rec).flatMap((p) => linesIn(p, doc).map((l) => l.id)))
   return lines.filter((l) => !l.aside && !isLost(l) && !used.has(l.id))
 }
 

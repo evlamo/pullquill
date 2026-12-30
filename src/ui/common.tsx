@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { lateLines } from '../kit/fill.ts'
+import { linesIn } from '../scene/compose.ts'
 import { makeOne } from '../kit/jobs.ts'
 import { stopOf } from '../kit/ready.ts'
 import { LOOKS } from '../looks/index.ts'
@@ -98,8 +99,9 @@ function Asks({ piece }: { piece: Piece }) {
   const doc = useStore((s) => s.doc)
   useTexts((s) => s.n)
   const late = lateLines(piece, doc, bookOf)
+  const own = linesIn(piece, doc)
   // In a conversation nobody could tell which turn is meant.
-  const line = piece.lineIds.length === 1 ? doc.lines[piece.lineIds[0]!] : undefined
+  const line = own.length === 1 ? own[0] : undefined
   const unsure = line && showLine(line, bookOf(line.bookId)).unsure
   return (
     <>

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { loadFonts, type Ctx } from '../looks/fonts.ts'
 import type { Picture, Prepared } from '../looks/kit.ts'
 import { drawFrame, drawStill, fontsFor, prepare } from '../render/draw.ts'
-import { compose, coversIn } from '../scene/compose.ts'
+import { compose, coversIn, linesIn } from '../scene/compose.ts'
 import { FRAMES, type LookId, type Scene } from '../scene/types.ts'
 import type { Piece } from '../store/model.ts'
 import { bookOf, coverPicture, loadText, useStore, useTexts } from '../store/store.ts'
@@ -33,13 +33,13 @@ export function usePrepared(piece: Piece | null | undefined, o: { credit?: boole
 
   useEffect(() => {
     if (!piece) return
-    for (const id of piece.lineIds) { const b = doc.lines[id]?.bookId; if (b && doc.books[b]?.hasText && !bookOf(b)) void loadText(b) }
+    for (const { bookId: b } of linesIn(piece, doc)) if (doc.books[b]?.hasText && !bookOf(b)) void loadText(b)
   }, [piece, doc])
 
   const scene = useMemo(() => {
     if (!piece || !doc.books[piece.bookId]) return null
     // Wait for the manuscript, so nothing is ever shown from a stored copy.
-    if (piece.lineIds.some((id) => { const b = doc.lines[id]?.bookId; return b && doc.books[b]?.hasText && !bookOf(b) })) return null
+    if (linesIn(piece, doc).some(({ bookId: b }) => doc.books[b]?.hasText && !bookOf(b))) return null
     const rec = doc.books[piece.bookId]!
     const s = doc.series[rec.seriesId]!
     const view = o.look && o.look !== s.look ? { ...doc, series: { ...doc.series, [s.id]: { ...s, look: o.look, settings: { ...s.settings, ground: 0 } } } } : doc

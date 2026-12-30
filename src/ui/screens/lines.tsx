@@ -245,8 +245,8 @@ function Retype({ line, text, book, onClose }: { line: Line; text: string; book:
   const save = () => {
     // The same words again change nothing, least of all their place in the book.
     if (t.trim() === was.trim()) return onClose()
-    if (exact) editLine(line.id, { source: 'book', start: exact.start, end: exact.end, words: book!.text.slice(exact.start, exact.end), quotes: exact.quotes, note: undefined, ...(exact.start === line.start ? {} : { lateCleared: undefined }) }, 'Retype a line')
-    else editLine(line.id, { source: 'own', words: t.replace(/\s+/g, ' ').trim(), start: 0, end: 0, quotes: 'auto', note: book ? 'retyped' : 'yours' }, 'Retype a line')
+    if (exact) editLine(line.id, { source: 'book', start: exact.start, end: exact.end, words: book!.text.slice(exact.start, exact.end), quotes: exact.quotes, note: undefined, near: undefined, ...(exact.start === line.start ? {} : { lateCleared: undefined }) }, 'Retype a line')
+    else editLine(line.id, { source: 'own', words: t.replace(/\s+/g, ' ').trim(), start: 0, end: 0, quotes: 'auto', note: book ? 'retyped' : 'yours', near: line.near ?? (line.source === 'book' && !isLost(line) ? line.start : undefined), lateCleared: undefined }, 'Retype a line')
     onClose()
   }
   return (
@@ -271,7 +271,7 @@ function PasteLines({ w, onClose, onPlay }: { w: Work; onClose: () => void; onPl
     setLeft(r.close)
   }
   const settle = (c: Pasted['close'][number], use: 'book' | 'mine') => {
-    onPlay(use === 'book' ? addLine(rec.id, c.match.start, c.match.end) : addOwnLine(rec.id, c.words, 'retyped'))
+    onPlay(use === 'book' ? addLine(rec.id, c.match.start, c.match.end) : addOwnLine(rec.id, c.words, 'retyped', c.match.start))
     const rest = left.filter((x) => x !== c)
     setLeft(rest)
     if (!rest.length && !got!.left.length) onClose()

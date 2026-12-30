@@ -7,7 +7,7 @@ import type { Format, LookId, LookSettings, SizeId } from '../scene/types.ts'
 import { guessScope, indexBook, type Book } from '../text/book.ts'
 import { tokenize } from '../scene/words.ts'
 import { isCreditRow, peelOwn, unquoted } from '../text/credit.ts'
-import { matchPasted, placesOf, splitsWord, type Match } from '../text/match.ts'
+import { matchLine, matchPasted, placesOf, splitsWord, type Match } from '../text/match.ts'
 import { readEmphasis } from '../text/marks.ts'
 import { openManuscript } from '../text/open.ts'
 import { readQuotes } from '../text/quotes.ts'
@@ -121,20 +121,36 @@ export async function replaceText(id: string, o: Opened): Promise<Line[]> {
   const edition = rec.edition + 1
   const next = await putText(id, edition, o.text)
   const lost: Line[] = []
+  // An answer the author gave stays. A chapter nobody was asked about may have grown into a book.
+  const scope = rec.scope === 'whole' || (old && guessScope(old) !== rec.scope) ? rec.scope : guessScope(next)
   commit('Replace the manuscript', (d) => {
     const lines = { ...d.lines }
     for (const l of Object.values(d.lines)) {
-      if (l.bookId !== id || l.source !== 'book') continue
+      if (l.bookId !== id) continue
+      if (l.source !== 'book') {
+        if (l.near !== undefined) lines[l.id] = { ...l, near: nearIn(l, l.near, old, next) }
+        continue
+      }
       const at = moveLine(l, old, next)
       if (at === null) {
-        lines[l.id] = { ...l, start: 0, end: 0, was: l.was ?? (old ? showLine({ ...l, capitals: undefined }, old).text : undefined) }
+        lines[l.id] = { ...l, start: 0, end: 0, near: nearIn(l, l.near ?? l.start, old, next), was: l.was ?? (old ? showLine({ ...l, capitals: undefined }, old).text : undefined) }
         lost.push(lines[l.id]!)
-      } else lines[l.id] = { ...l, start: at, end: at + l.words.length, was: undefined }
+      } else lines[l.id] = { ...l, start: at, end: at + l.words.length, near: undefined, was: undefined }
     }
-    return { ...d, lines, books: { ...d.books, [id]: { ...d.books[id]!, edition, hasText: true, words: next.words, scope: guessScope(next) } } }
+    return { ...d, lines, books: { ...d.books, [id]: { ...d.books[id]!, edition, hasText: true, words: next.words, scope } } }
   })
   const shown = linesShown(get().doc, id)
   return lost.filter((l) => shown.includes(l))
+}
+
+/**
+ * About where words that are not in the new edition would stand: as far in as before, or by the words closest to them.
+ * The later of the two counts, because a question too many costs a press, and a missing one can spoil a book.
+ */
+function nearIn(l: Line, from: number, old: Book | null, next: Book): number {
+  const m = matchLine(l.words, next, from)
+  const asFar = old ? Math.round((from / old.text.length) * next.text.length) : from
+  return m.kind === 'none' ? asFar : Math.max(asFar, m.start)
 }
 
 function moveLine(l: Line, old: Book | null, next: Book): number | null {
@@ -268,9 +284,9 @@ export function addLine(bookId: string, start: number, end: number, more: Partia
   return id
 }
 
-export function addOwnLine(bookId: string, words: string, note: Line['note'] = 'yours'): string {
+export function addOwnLine(bookId: string, words: string, note: Line['note'] = 'yours', near?: number): string {
   const id = newId()
-  const line: Line = { id, bookId, source: 'own', start: 0, end: 0, words: words.replace(/\s+/g, ' ').trim(), quotes: 'auto', note, createdAt: Date.now() }
+  const line: Line = { id, bookId, source: 'own', start: 0, end: 0, words: words.replace(/\s+/g, ' ').trim(), quotes: 'auto', note, ...(near === undefined ? {} : { near }), createdAt: Date.now() }
   commit('Add a line', (d) => ({ ...d, lines: { ...d.lines, [id]: line } }))
   return id
 }

@@ -64,13 +64,23 @@ export function breaksIn(scene: Scene, lineId: string): number[] {
   return scene.cards.flatMap((c) => (c.kind === 'words' && c.lineId === lineId ? [(at += c.toks.length)] : [])).slice(0, -1)
 }
 
+/**
+ * The lines a piece shows, in their order. A post with a line from each book also has one for a book that joined the series
+ * after it was made. The drawing, the check of its words, the caption and the question about late lines all ask here.
+ */
+export function linesIn(piece: Piece, doc: Doc): Line[] {
+  const lines = piece.lineIds.map((id) => doc.lines[id]).filter((l): l is Line => !!l)
+  if (piece.kind !== 'seriesLines') return lines
+  return booksOf(doc, doc.books[piece.bookId]!.seriesId).flatMap((b) => lines.find((l) => l.bookId === b.id) ?? bestLine(doc, b) ?? [])
+}
+
 export function compose(piece: Piece, src: Source): Scene {
   const { doc } = src
   const rec = doc.books[piece.bookId]!
   const series = doc.series[rec.seriesId]!
   const { look } = series
   const isSeries = piece.kind === 'seriesOrder' || piece.kind === 'seriesLines'
-  const lines = piece.lineIds.map((id) => doc.lines[id]).filter((l): l is Line => !!l)
+  const lines = linesIn(piece, doc)
   const cards: CardSpec[] = []
   let around = { before: '', after: '' }
 
@@ -113,7 +123,7 @@ export function compose(piece: Piece, src: Source): Scene {
       books.forEach((b, n) => cards.push({ kind: 'cover', title: b.title, label: `Book ${n + 1}`, cover: b.cover }))
     } else {
       for (const [n, b] of books.entries()) {
-        const line = lines.find((l) => l.bookId === b.id) ?? bestLine(doc, b)
+        const line = lines.find((l) => l.bookId === b.id)
         if (line) cards.push(...lineCards(piece, line, src.book(b.id), look, { foot: [b.title || `Book ${n + 1}`] }))
       }
     }

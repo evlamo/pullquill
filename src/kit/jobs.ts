@@ -6,7 +6,7 @@ import { bookOf, coverPicture, loadText, useStore } from '../store/store.ts'
 import { markMade } from '../store/actions.ts'
 import type { Doc, Line, Piece } from '../store/model.ts'
 import { showLine } from '../text/shown.ts'
-import { compose, coversIn } from '../scene/compose.ts'
+import { compose, coversIn, linesIn } from '../scene/compose.ts'
 import { inMarks, kindName, pieceLabel } from './caption.ts'
 import { baseName, named, postDate, safeName, saveFile, zipSet } from './export.ts'
 import { stopOf } from './ready.ts'
@@ -133,7 +133,7 @@ export async function makeFiles(given: Piece, progress: (part: number) => void, 
   const piece = s.doc.pieces[given.id] ?? given
   if (!s.doc.books[piece.bookId]) throw new Error(BOOK_GONE)
   if (piece.lineIds.some((id) => !s.doc.lines[id])) throw new Error('A line of this post was removed, so it was not made.')
-  for (const b of new Set([piece.bookId, ...piece.lineIds.map((l) => s.doc.lines[l]?.bookId).filter((x) => x !== undefined)])) await loadText(b)
+  for (const b of new Set([piece.bookId, ...linesIn(piece, s.doc).map((l) => l.bookId)])) await loadText(b)
   const stop = stopOf(piece, s.doc, bookOf, s.video)
   if (stop) throw new Error(stop.says)
   const { makePiece } = await import('../render/make.ts')
@@ -147,12 +147,13 @@ export async function makeFiles(given: Piece, progress: (part: number) => void, 
   return { files, piece }
 }
 
-function expected(piece: Piece, doc: Doc): { lineId?: string; text: string }[] {
-  const lines = piece.lineIds.map((id) => doc.lines[id]).filter((l): l is Line => !!l)
+/** The words each card must show, read from the book. */
+export function expected(piece: Piece, doc: Doc): { lineId?: string; text: string }[] {
+  const lines = linesIn(piece, doc)
   const say = (l: Line) => showLine(l, bookOf(l.bookId)).text
   if (piece.kind === 'trope' || piece.kind === 'seriesOrder') return []
   if (piece.kind === 'scene' && piece.format === 'graphic') return [{ text: lines.map(say).join(' ') }]
-  const shown = piece.kind === 'seriesLines' ? lines.filter((l, n) => lines.findIndex((x) => x.bookId === l.bookId) === n && doc.series[doc.books[piece.bookId]!.seriesId]!.bookIds.includes(l.bookId)) : piece.kind === 'line' ? lines.slice(0, 1) : lines
+  const shown = piece.kind === 'line' ? lines.slice(0, 1) : lines
   return shown.map((l) => ({ lineId: l.id, text: say(l) }))
 }
 

@@ -1,13 +1,13 @@
 import { booksOf, type Doc, type Line, type Piece } from '../store/model.ts'
 import type { Book } from '../text/book.ts'
-import { pens } from '../scene/compose.ts'
+import { linesIn, pens } from '../scene/compose.ts'
 import { showLine } from '../text/shown.ts'
 
 /** Captions use only words the author already has: the line, title, name, where to read, and their own hashtags. */
 export function captionFor(piece: Piece, doc: Doc, book: (id: string) => Book | null): string {
   if (piece.caption !== undefined) return piece.caption
   const rec = doc.books[piece.bookId]!
-  const lines = piece.lineIds.map((id) => doc.lines[id]).filter((l): l is Line => !!l)
+  const lines = linesIn(piece, doc)
   const say = (l: Line) => showLine(l, book(l.bookId)).text
   const parts: string[] = []
   if (piece.kind === 'line' && lines[0]) parts.push(say(lines[0]))

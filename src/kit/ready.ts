@@ -1,4 +1,4 @@
-import { compose, MOST_SLIDES } from '../scene/compose.ts'
+import { compose, linesIn, MOST_SLIDES } from '../scene/compose.ts'
 import { specMs, TOO_LONG_MS } from '../scene/words.ts'
 import type { VideoKind } from '../render/encode.ts'
 import type { Doc, Piece } from '../store/model.ts'
@@ -23,7 +23,7 @@ const NO_VIDEO: Stop = { tag: 'Needs another browser', one: 'is a video, and thi
 const ONE_SLIDE: Stop = { tag: 'Only one slide', one: 'is a carousel with only one slide', some: 'are carousels with only one slide', says: 'This would be one slide, and a carousel needs two. Make a graphic from it, or add a title or a cover, and that becomes the second slide.' }
 
 export function stopOf(piece: Piece, doc: Doc, book: (id: string) => Book | null, video: VideoKind | 'checking'): Stop | null {
-  if (piece.lineIds.some((id) => { const l = doc.lines[id]; return l && standing(l, book(l.bookId), () => 0).kind === 'changed' })) return CHANGED
+  if (linesIn(piece, doc).some((l) => standing(l, book(l.bookId), () => 0).kind === 'changed')) return CHANGED
   if (piece.format === 'video' && video === 'none') return NO_VIDEO
   if (piece.format === 'graphic') return null
   const { cards, settings } = compose(piece, { doc, book, credit: false })

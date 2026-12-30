@@ -3,7 +3,7 @@ import { anyOf, inMarks, pieceLabel, shorten } from '../../kit/caption.ts'
 import { missingFrom } from '../../kit/fill.ts'
 import { stopOf } from '../../kit/ready.ts'
 import { LOOKS } from '../../looks/index.ts'
-import { breaksIn, lineToks, MOST_SLIDES } from '../../scene/compose.ts'
+import { breaksIn, linesIn, lineToks, MOST_SLIDES } from '../../scene/compose.ts'
 import type { Format, LookId, SizeId, Step, Tok } from '../../scene/types.ts'
 import { stopAt, TOO_LONG_MS } from '../../scene/words.ts'
 import { addLine, changePiece, editLine, freshPiece, keepPiece, pieceFor } from '../../store/actions.ts'
@@ -234,16 +234,17 @@ function SeriesPick({ w, piece, onKind, onLines }: { w: Work; piece: Piece; onKi
   const { series } = w
   const doc = useStore((s) => s.doc)
   const books = booksOf(doc, series.id)
+  const shown = linesIn(piece, doc)
   return (
     <>
       <Choice label="What it shows" value={piece.kind} options={[{ id: 'seriesOrder', name: 'Every book in order' }, { id: 'seriesLines', name: 'A line from each' }]} onChange={(k) => onKind(k as PieceKind)} />
       {books.length < 2 && <p>There is one book in this series. <Link to="/shelf">Add another on the shelf</Link></p>}
       {piece.kind === 'seriesLines' && books.map((b, n) => {
         const lines = linesShown(doc, b.id).filter((l) => !isLost(l))
-        const on = piece.lineIds.find((id) => doc.lines[id]?.bookId === b.id) ?? ''
+        const on = shown.find((l) => l.bookId === b.id)?.id ?? ''
         return (
           <label className="field" key={b.id}><span>{n + 1}. {titleOf(b)}</span>
-            {lines.length ? <select value={on} onChange={(e) => onLines([...piece.lineIds.filter((id) => doc.lines[id]?.bookId !== b.id), e.target.value])}>{lines.map((l) => <option key={l.id} value={l.id}>{showLine(l, bookOf(b.id)).text.slice(0, 80)}</option>)}</select> : <Link to={`/book/${b.id}/lines`}>Mark a line in it</Link>}
+            {lines.length ? <select value={on} onChange={(e) => onLines(shown.map((l) => (l.bookId === b.id ? e.target.value : l.id)))}>{lines.map((l) => <option key={l.id} value={l.id}>{showLine(l, bookOf(b.id)).text.slice(0, 80)}</option>)}</select> : <Link to={`/book/${b.id}/lines`}>Mark a line in it</Link>}
           </label>
         )
       })}

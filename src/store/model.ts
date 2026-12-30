@@ -60,6 +60,8 @@ export interface Line extends LineRef {
   lateCleared?: boolean
   /** Where one of the author's pasted lines came from, when it is not in the book. */
   note?: 'yours' | 'retyped'
+  /** About where the words stood in the book before they changed. Only the question about late lines uses it: the words are no longer read from there. */
+  near?: number
   /** Word positions the author stressed. Empty is none, missing leaves it to the look. It holds for every piece made from the line. */
   stress?: number[]
   /** Came along when a conversation was made. The author did not choose it by itself. */
