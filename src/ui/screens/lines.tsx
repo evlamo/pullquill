@@ -85,7 +85,7 @@ export function Lines({ w }: { w: Work }) {
           <p className="under">{stamp} {places}</p>
           <Borrowed p={p} />
           <LookSwitch look={series.look} onLook={(look) => restyle(series.id, () => { setLook(series.id, { look }); setCue((n) => n + 1) })} />
-          <DownloadPiece piece={piece} p={p} onStart={() => setFull(false)} />
+          <DownloadPiece piece={piece} p={p} onStart={() => setFull(false)} asking={!rec.named} />
         </>
       ) : line ? (
         <div className="stage-empty"><p>{line.was ?? line.words}</p><p>{stamp}</p></div>

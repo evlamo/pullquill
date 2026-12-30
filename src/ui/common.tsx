@@ -89,7 +89,7 @@ export function Borrowed({ p }: { p: Prepared | null }) {
 
 // Downloading
 
-interface ToDownload { piece: Piece; p: Prepared | null; main?: boolean; onStart?: () => void }
+interface ToDownload { piece: Piece; p: Prepared | null; main?: boolean; onStart?: () => void; /** The form for the title and the pen name is on this screen. */ asking?: boolean }
 
 /** The way to a file, on every screen that has one. What the author should know first stands above it, so no screen can leave it out. */
 export const DownloadPiece = (o: ToDownload) => <><Asks piece={o.piece} /><Get {...o} /></>
@@ -111,7 +111,7 @@ function Asks({ piece }: { piece: Piece }) {
   )
 }
 
-function Get({ piece, p, main = true, onStart }: ToDownload) {
+function Get({ piece, p, main = true, onStart, asking }: ToDownload) {
   const video = useStore((s) => s.video)
   const doc = useStore((s) => s.doc)
   useTexts((s) => s.n)
@@ -135,7 +135,7 @@ function Get({ piece, p, main = true, onStart }: ToDownload) {
     <div className="get">
       <Button main={main} icon="down" disabled={!p || (isVideo && video === 'checking')} onClick={once(start)}>{what}</Button>
       {isVideo && video === 'webm' && <p className="small-note">This browser makes WebM files. Some apps refuse this file type. Chrome or Edge on a computer makes MP4.</p>}
-      {!rec.sample && rec.named && !rec.title && !rec.cover && !piece.kind.startsWith('series') && <p className="small-note">This {piece.format} does not name your book. <button type="button" className="link" onClick={() => setUi({ details: rec.id })}>Add its title</button></p>}
+      {!rec.sample && !asking && !rec.title && !rec.cover && !piece.kind.startsWith('series') && <p className="small-note">This {piece.format} does not name your book. <button type="button" className="link" onClick={() => setUi({ details: rec.id })}>Add its title</button></p>}
       {isVideo && p && p.total > LONG_MS && <p className="small-note">This one runs {Math.round(p.total / 1000)} seconds. Shorter ones are easier to watch to the end.</p>}
       {!rec.sample && !rec.cover && rec.named && !!p?.cards.some((c) => c.spec.kind === 'end') && <AddCover rec={rec} />}
       {rec.sample && <p className="small-note">A sample from a public domain novel.</p>}

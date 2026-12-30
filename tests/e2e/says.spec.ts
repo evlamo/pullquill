@@ -43,7 +43,12 @@ test('a video that names no book says so by the button', async ({ page }) => {
   await openFile(page, 'x.txt', strToU8('The rain had been at the window for days.\n\nInes counted the lamps that night.'), 'text/plain')
   await page.waitForURL('**/lines')
   await mark(page, 'Ines counted the lamps that night.')
+  // The form for the name is on the Lines screen only, so Pieces says it from the start.
+  await page.goto(page.url().replace('/lines', '/pieces'))
+  await expect(page.getByText('This video does not name your book.')).toBeVisible()
+  await page.goto(page.url().replace('/pieces', '/lines'))
   await toStage(page)
+  await expect(page.getByText('This video does not name your book.')).toHaveCount(0)
   await page.getByLabel('Book title').fill('')
   await page.getByLabel('Pen name').fill('')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
