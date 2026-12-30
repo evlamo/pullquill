@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import './storage.ts'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { captionFor } from '../../src/kit/caption.ts'
-import { lateLines, lineIsLate } from '../../src/kit/fill.ts'
+import { fillSet, lateLines, lineIsLate, pieceIsLate } from '../../src/kit/fill.ts'
 import { expected } from '../../src/kit/jobs.ts'
 import { compose } from '../../src/scene/compose.ts'
 import { addBook, addEmptyBook, addLine, addOwnLine, editBook, editLine, keepPiece, pieceFor, replaceText } from '../../src/store/actions.ts'
@@ -52,6 +52,26 @@ describe('late lines', () => {
     expect(late(addOwnLine(id, 'Ines had counted 9 lamps that night, and said nothing', 'retyped'))).toBe(true)
     expect(late(addOwnLine(id, 'Ines had counted 2 lamps that night, and said nothing', 'retyped'))).toBe(false)
     expect(late(addOwnLine(id, 'Read it before the film comes out', 'yours'))).toBe(false)
+  })
+
+  test('the posts of a late line go last in the set after a retype, a new edition and with a second book in the series', async () => {
+    const first = await addBook(chapters(8))
+    const second = await addBook(chapters(8, 'Tomas'), doc().books[first]!.seriesId)
+    for (const [id, who] of [[first, 'Ines'], [second, 'Tomas']] as const) {
+      const l = mark(id, `${who} counted 9 lamps that night`)
+      mark(id, `${who} counted 2 lamps that night`)
+      mark(id, `${who} counted 3 lamps that night`)
+      const order = () => {
+        const set = fillSet(doc(), doc().books[id]!, Object.values(doc().lines).filter((x) => x.bookId === id), bookOf(id))
+        return set.map((p) => (p.lineIds[0] === l && pieceIsLate(p, doc(), bookOf) ? 'late' : 'early'))
+      }
+      const lateLast = (o: string[]) => { expect(o).toContain('late'); expect(o.indexOf('late')).toBeGreaterThan(o.lastIndexOf('early')) }
+      lateLast(order())
+      editLine(l, { source: 'own', words: `${who} had counted 9 lamps that night`, start: 0, end: 0, note: 'retyped', near: doc().lines[l]!.start })
+      lateLast(order())
+      await replaceText(id, chapters(8, who, ', not once'))
+      lateLast(order())
+    }
   })
 
   test('a new edition keeps the author’s answer to whether the file is the whole book', async () => {
