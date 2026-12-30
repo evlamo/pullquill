@@ -362,7 +362,13 @@ export interface Pasted {
   first: string | null
   /** What came along with the lines and is not part of them: names, page numbers, list marks. */
   left: string[]
+  /** How many lines at the end were past the limit, and not read. */
+  over: number
 }
+
+const PASTE_MOST = 200
+/** What to say about lines past the limit. */
+export const notRead = (over: number): string => (over ? `The last ${over === 1 ? 'line was' : `${over} lines were`} not read. Pullquill reads ${PASTE_MOST} at a time, so paste ${over === 1 ? 'it' : 'those'} again.` : '')
 
 /** The names a copied line is likely to carry. */
 export const namesOf = (b: Pick<BookRec, 'title' | 'pen'>): string[] => [b.title.trim(), b.pen.trim()].filter(Boolean)
@@ -370,9 +376,10 @@ export const namesOf = (b: Pick<BookRec, 'title' | 'pen'>): string[] => [b.title
 /** Looks up each pasted paragraph. Exact ones are marked at once. Close ones wait for the author. */
 export function pasteLines(bookId: string, text: string): Pasted {
   const book = bookOf(bookId)
-  const out: Pasted = { exact: 0, close: [], own: 0, first: null, left: [] }
   const names = namesOf(get().doc.books[bookId]!)
-  const rows = text.replace(/\r/g, '').split(/\n\s*\n|\n/).map((r) => r.trim()).filter((r) => /[\p{L}\p{N}]/u.test(r)).slice(0, 200)
+  const all = text.replace(/\r/g, '').split(/\n\s*\n|\n/).map((r) => r.trim()).filter((r) => /[\p{L}\p{N}]/u.test(r))
+  const rows = all.slice(0, PASTE_MOST)
+  const out: Pasted = { exact: 0, close: [], own: 0, first: null, left: [], over: all.length - rows.length }
   for (const pasted of rows) {
     const { row, sign } = unquoted(pasted)
     if (sign) out.left.push(sign)

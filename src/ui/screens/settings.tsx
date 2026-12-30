@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { deleteEverything, saveSettings, toast, useStore } from '../../store/store.ts'
 import { BackupButtons, saveBackup } from '../backup.tsx'
 import { Button, Check, Choice, Dialog, Field, once } from '../bits.tsx'
+import { weekNote } from '../engine.ts'
 import { bytes } from '../phone.tsx'
 import { go } from '../router.tsx'
 
@@ -39,7 +40,7 @@ export default function Settings() {
       </section>
       <section>
         <h2>Your work</h2>
-        <p>Everything is in this browser, on this device. {used && `It uses about ${bytes(used.usage)}. `}{used && (used.kept ? 'The browser has agreed not to clear it.' : 'The browser may clear it if the disk runs very low, so keep a backup.')}</p>
+        <p>Everything is in this browser, on this device. {used && `It uses about ${bytes(used.usage)}. `}{weekNote() || (used && (used.kept ? 'The browser has agreed not to clear it.' : 'The browser may clear it if the disk runs very low, so keep a backup.'))}</p>
         <BackupButtons />
       </section>
       <section>

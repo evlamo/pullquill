@@ -62,7 +62,7 @@ export function Details() {
               <div className="row tight"><Button small onClick={() => move(ask.to)}>{ask.to ? 'Move it' : 'Take it out'}</Button><Button small onClick={() => setAsk(null)}>Leave it where it is</Button></div>
             </div>
           )}
-          <div className="row tight"><Button icon="open" onClick={() => file.current?.click()}>{rec.hasText ? 'Replace with a new edition' : 'Add the manuscript'}</Button></div>
+          <div className="row tight"><Button icon="open" onClick={() => file.current?.click()}>{rec.hasText ? 'Add chapters or a new edition' : 'Add the manuscript'}</Button></div>
           <p className="soft">A new edition keeps your marks, and lists any line whose words changed.</p>
           <input ref={file} type="file" className="hide" tabIndex={-1} aria-label="Choose the new edition" onChange={(e) => { void replace(e.target.files?.[0]); e.target.value = '' }} />
         </>

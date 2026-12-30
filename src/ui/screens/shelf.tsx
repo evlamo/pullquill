@@ -5,6 +5,7 @@ import { useStore } from '../../store/store.ts'
 import { BackupButtons } from '../backup.tsx'
 import { Button, once, typed, useDevice } from '../bits.tsx'
 import { trySample, useOpener } from '../common.tsx'
+import { weekNote } from '../engine.ts'
 import { Link } from '../router.tsx'
 import { setUi } from '../state.ts'
 
@@ -19,7 +20,7 @@ export default function Shelf() {
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false) }}
       onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); void open.take(e.dataTransfer.files[0]) }}>
       <header className="screen-head">
-        <div><h1>Your shelf</h1><p className="soft">Saved in this browser. Make a backup to be safe.</p></div>
+        <div><h1>Your shelf</h1><p className="soft">Saved in this browser. {weekNote() || 'Make a backup to be safe.'}</p></div>
         <div className="row"><Button main onClick={open.choose} disabled={open.busy}>Open a chapter</Button><Button onClick={open.paste}>Paste text</Button></div>
       </header>
       {open.node}

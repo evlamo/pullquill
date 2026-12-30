@@ -8,7 +8,7 @@ import type { Prepared } from '../looks/kit.ts'
 import { borrowed } from '../render/draw.ts'
 import { inMarks } from '../kit/caption.ts'
 import { LONG_MS } from '../scene/words.ts'
-import { addBook, addEmptyBook, addSample, clearLate, editLine, keepPiece, moveToPlace, pasteLines, readFile, seriesHasMade, setCover, whereElse } from '../store/actions.ts'
+import { addBook, addEmptyBook, addSample, clearLate, editLine, keepPiece, moveToPlace, notRead, pasteLines, readFile, seriesHasMade, setCover, whereElse } from '../store/actions.ts'
 import { everyBook, linesShown, type BookRec, type Line, type Piece, type Series } from '../store/model.ts'
 import { bookOf, loadText, toast, useStore, useTexts } from '../store/store.ts'
 import { chapterAt, type Book } from '../text/book.ts'
@@ -134,7 +134,8 @@ function Get({ piece, p, main = true, onStart }: ToDownload) {
   return (
     <div className="get">
       <Button main={main} icon="down" disabled={!p || (isVideo && video === 'checking')} onClick={once(start)}>{what}</Button>
-      {isVideo && video === 'webm' && <p className="small-note">This browser makes WebM files. Some apps refuse this file type. Chrome, Edge or Safari on a computer makes MP4.</p>}
+      {isVideo && video === 'webm' && <p className="small-note">This browser makes WebM files. Some apps refuse this file type. Chrome or Edge on a computer makes MP4.</p>}
+      {!rec.sample && rec.named && !rec.title && !rec.cover && !piece.kind.startsWith('series') && <p className="small-note">This {piece.format} does not name your book. <button type="button" className="link" onClick={() => setUi({ details: rec.id })}>Add its title</button></p>}
       {isVideo && p && p.total > LONG_MS && <p className="small-note">This one runs {Math.round(p.total / 1000)} seconds. Shorter ones are easier to watch to the end.</p>}
       {!rec.sample && !rec.cover && rec.named && !!p?.cards.some((c) => c.spec.kind === 'end') && <AddCover rec={rec} />}
       {rec.sample && <p className="small-note">A sample from a public domain novel.</p>}
@@ -143,7 +144,7 @@ function Get({ piece, p, main = true, onStart }: ToDownload) {
 }
 
 export const NoVideo = () => (
-  <p className="note"><b>This browser can’t make video.</b> Open Pullquill in Chrome, Edge, or Safari 26 on a computer. Carousels and graphics work fully here.</p>
+  <p className="note"><b>This browser can’t make video.</b> Open Pullquill in Chrome or Edge on a computer. Carousels and graphics work fully here.</p>
 )
 
 /** Asks once before restyling a book that already has downloaded pieces. */
@@ -184,6 +185,7 @@ export function useOpener(seriesId?: string) {
 
   const finish = async (o: Opened) => {
     const id = await addBook(o, seriesId)
+    if (o.notes.length) toast(o.notes.join(' '))
     go(`/book/${id}/lines`)
   }
   const take = async (f: File | undefined) => {
@@ -214,7 +216,8 @@ function PasteBook({ onClose, finish }: { onClose: () => void; finish: (o: Opene
     const id = addEmptyBook()
     const got = pasteLines(id, text)
     if (got.first) pickLine(id, got.first)
-    if (got.left.length) toast(`Left off, because it isn’t part of a line: ${[...new Set(got.left)].join('; ').slice(0, 160)}`)
+    const says = [notRead(got.over), got.left.length && `Left off, because it isn’t part of a line: ${[...new Set(got.left)].join('; ').slice(0, 160)}`].filter(Boolean).join(' ')
+    if (says) toast(says)
     onClose()
     go(`/book/${id}/lines`)
   }

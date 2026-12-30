@@ -78,8 +78,9 @@ function Finished({ job }: { job: Job }) {
   return (
     <div ref={box} className={`job finished ${open ? '' : 'slim'}`}>
       <div className="job-words" role="status">
-        <b>{!out ? (job.says ?? 'That one could not be made.') : failed.length || left.length ? `${job.items.filter((i) => i.files).length} of ${total} made.` : phone && sheet !== 'saved' ? 'Ready.' : 'Saved to your downloads.'}</b>
+        <b>{!out ? (job.says ?? 'That one could not be made.') : failed.length || left.length ? `${job.items.filter((i) => i.files).length} of ${total} made.` : phone && sheet !== 'saved' ? 'Ready.' : 'Your browser is saving it. Check your downloads.'}</b>
         {out && <span className="file-name"><span className="clip">{out.length > 1 ? `${out.length} slides, numbered in order` : out[0]!.name}</span> {bytes(size)}</span>}
+        {out && device === 'phone' && out[0]!.name.endsWith('.zip') && <span>This is a ZIP. On a phone, save posts one by one.</span>}
         {open && failed.map((f, n) => <span key={n} className="bad">{total > 1 ? `${f.label}: ` : ''}{f.says}</span>)}
         {open && left.map((l) => <span key={l.says}>Left out: {l.says}{l.posts.map((p) => <span key={p} className="left-post">{p}</span>)}</span>)}
         {open && out && silent && <span className="soft">Silent on purpose. Add a sound in the app where you post, and check its music rules.</span>}

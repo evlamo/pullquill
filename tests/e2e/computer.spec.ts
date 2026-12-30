@@ -373,7 +373,7 @@ test('the note about a saved file covers nothing, then shrinks to one line', asy
     if (area.bottom > b.top + 1) return ['the page itself']
     return [...document.querySelectorAll<HTMLElement>('main button, main select, main input, main textarea, main a, .bottom a')].filter((e) => { const r = e.getBoundingClientRect(); const top = Math.max(r.top, area.top); const bottom = Math.min(r.bottom, area.bottom); return r.width > 2 && bottom > top && bottom > b.top + 1 && top < b.bottom && r.right > b.left && r.left < b.right }).map((e) => e.textContent!.slice(0, 30))
   })
-  await expect(note).toContainText('Saved to your downloads.')
+  await expect(note).toContainText('Your browser is saving it. Check your downloads.')
   expect(await under()).toEqual([])
   await expect(page.getByRole('button', { name: 'Download graphic' })).toBeInViewport({ ratio: 1 })
   await expect(page.getByLabel('Size')).toBeInViewport({ ratio: 1 })
@@ -555,7 +555,7 @@ test('cancel stops the work, and one that fails can be tried again', async ({ pa
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page.getByText('Cancelled.')).toBeVisible()
   await page.waitForTimeout(1500)
-  await expect(page.getByText('Saved to your downloads.')).toHaveCount(0)
+  await expect(page.getByText(/^Your browser is saving/)).toHaveCount(0)
 
   await step(page, 'Pieces')
   await page.getByRole('radio', { name: 'Graphic' }).check()
@@ -616,7 +616,7 @@ test('a file that is made but can’t be saved says so and can be tried again, a
   await expect(page.locator('.job')).toContainText('The files were made, but saving them went wrong. Nothing is lost.')
   await expect(page.getByRole('progressbar')).toHaveCount(0)
   await download(page, 'Try again')
-  await expect(page.getByText('Saved to your downloads.')).toBeVisible()
+  await expect(page.getByText(/^Your browser is saving/)).toBeVisible()
   await page.locator('.job').getByRole('button', { name: 'Close' }).click()
 
   // Two presses, one file and one post.
@@ -625,7 +625,7 @@ test('a file that is made but can’t be saved says so and can be tried again, a
   for (const [format, button] of [['Graphic', 'Download graphic'], ['Carousel', 'Download slides']] as const) {
     await page.getByRole('radio', { name: format }).check()
     await page.getByRole('button', { name: button }).dblclick()
-    await expect(page.getByText('Saved to your downloads.')).toBeVisible()
+    await expect(page.getByText(/^Your browser is saving/)).toBeVisible()
     await page.waitForTimeout(2500)
     await page.locator('.job').getByRole('button', { name: 'Close' }).click()
   }
@@ -658,7 +658,7 @@ test('a double click on a button that adds, saves or removes does it once', asyn
   await page.waitForTimeout(600)
   await expect(posts).toHaveText(`${many - 1} posts`)
   await page.getByRole('button', { name: 'Download the set' }).dblclick()
-  await expect(page.getByText('Saved to your downloads.')).toBeVisible({ timeout: 200_000 })
+  await expect(page.getByText(/^Your browser is saving/)).toBeVisible({ timeout: 200_000 })
   await page.waitForTimeout(2500)
   expect(files).toHaveLength(1)
 

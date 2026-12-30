@@ -42,6 +42,12 @@ try {
   set.forEach((p, n) => save(`set-${n + 1}.jpg`, p.data))
   writeFileSync('src/ui/home-set.json', JSON.stringify(set.map(({ format, w }) => ({ format, w }))) + '\n')
 
+  // The picture other sites show beside a link: the front page itself, once its film is there.
+  await page.setViewportSize({ width: 1200, height: 630 })
+  await page.goto('http://localhost:4355/')
+  await page.locator('.hero-stage video').evaluate(async (v: HTMLVideoElement) => { v.pause(); v.currentTime = v.duration * 0.6; await new Promise((ok) => { v.onseeked = ok }) })
+  await page.screenshot({ path: 'public/home/share.jpg', type: 'jpeg', quality: 86 })
+
   // App icons, from the drawing in public/icon.svg.
   const svg = readFileSync('public/icon.svg', 'utf8')
   for (const size of [180, 512]) {

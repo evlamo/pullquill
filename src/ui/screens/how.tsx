@@ -60,7 +60,7 @@ export default function How() {
 
       <section id="stored">
         <h2>What is stored, and where</h2>
-        <p>Your manuscripts, marks and covers are kept in this browser, on this device. There is no account and no copy anywhere else. If you clear this site’s data, they are gone, so make a <Link to="/shelf">backup</Link>. “Delete everything” in <Link to="/settings">Settings</Link> empties it.</p>
+        <p>Your manuscripts, marks and covers are kept in this browser, on this device. There is no account and no copy anywhere else. If you clear this site’s data, they are gone, so make a <Link to="/shelf">backup</Link>. Safari and nearly every browser on an iPhone or iPad are built on WebKit, which <a href="https://webkit.org/tracking-prevention/">writes</a> that it deletes what a site stored after 7 days without use of that site, unless the site is on your home screen. “Delete everything” in <Link to="/settings">Settings</Link> empties it.</p>
         <p>There are no statistics, no tracking and no cookies.</p>
       </section>
 

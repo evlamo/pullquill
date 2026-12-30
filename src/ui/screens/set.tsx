@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { anyOf, captionFor, ended, FORMATS, kindName, pieceLabel, sizedName, typeName } from '../../kit/caption.ts'
-import { niceDate, postDate } from '../../kit/export.ts'
+import { anyOf, captionFor, ended, FORMATS, kindName, pieceLabel, repeats, sizedName, typeName } from '../../kit/caption.ts'
+import { niceDate, postDate, today } from '../../kit/export.ts'
 import { fillSet, lateLast, linesOutside, missingMoods, pieceIsLate, SET_AIM } from '../../kit/fill.ts'
 import { makeSet, useJobs } from '../../kit/jobs.ts'
 import { leftOut, savedAsIs, stopOf } from '../../kit/ready.ts'
@@ -40,6 +40,8 @@ export function SetScreen({ w }: { w: Work }) {
   const piece = pieces[at]
   const good = lines.filter((l) => !isLost(l))
   const missing = missingMoods(doc, rec)
+  const again = useMemo(() => repeats(pieces, doc, bookOf), [pieces, doc, book])
+  const captions = again.filter((x) => !x).length
 
   useEffect(() => { run.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [piece?.id])
 
@@ -76,6 +78,7 @@ export function SetScreen({ w }: { w: Work }) {
         <div>
           <h1>{pieces.length} {pieces.length === 1 ? 'post' : 'posts'}</h1>
           {!good.some((l) => l.mood) ? <p className="soft">No line has a mood yet. Moods help mix the set.</p> : missing.length > 0 && <p className="soft">No post yet for {anyOf(missing.map((m) => m.name))}.</p>}
+          {captions < pieces.length && <p className="soft">{captions === 1 ? '1 caption' : `${captions} captions`} for {pieces.length} posts. Change a caption below to give a post its own.</p>}
         </div>
         <div className="row">
           {pieces.length < SET_AIM && <Button disabled={video === 'checking'} onClick={once(() => fill())}>Fill my set</Button>}
@@ -102,7 +105,7 @@ export function SetScreen({ w }: { w: Work }) {
                 <Still piece={p} />
                 <span className="hide">Post {n + 1}: {typeName(p)}. {pieceLabel(p, doc, bookOf, 60)}</span>
               </button>
-              <span className="run-under"><b>{n + 1}</b> {p.kind === 'line' ? sizedName(p) : kindName(p)}{savedAsIs(p, doc) ? ', saved' : ''}<br />{date ? niceDate(date) : ''}{pieceIsLate(p, doc, bookOf) ? <em> Late</em> : null}{stops[n] ? <em> {stops[n].tag}</em> : null}</span>
+              <span className="run-under"><b>{n + 1}</b> {p.kind === 'line' ? sizedName(p) : kindName(p)}{savedAsIs(p, doc) ? ', saved' : ''}<br />{date ? niceDate(date) : ''}{pieceIsLate(p, doc, bookOf) ? <em> Late</em> : null}{again[n] ? <span> Same caption</span> : null}{stops[n] ? <em> {stops[n].tag}</em> : null}</span>
             </li>
           )
         })}
@@ -115,6 +118,7 @@ export function SetScreen({ w }: { w: Work }) {
           <label className="field"><span>First post</span><input type="date" value={rec.startDate ?? ''} onChange={(e) => editBook(rec.id, { startDate: e.target.value || undefined }, 'Change the dates')} /></label>
           <Choice label="Rhythm" value={rec.everyDays} options={RHYTHM} onChange={(everyDays) => editBook(rec.id, { everyDays }, 'Change the rhythm')} />
         </div>
+        {rec.startDate && rec.startDate < today() && <p className="note" role="status">This date has passed.</p>}
         <p className="soft">{rec.startDate ? 'File names begin with the post number and its date.' : 'Choose a first day and dates are added to the file names.'} The download holds every piece, your captions, and a plain list of what to post when. Pullquill never posts for you.</p>
         <Phone />
       </section>

@@ -86,7 +86,7 @@ export function MoodPick({ value, onChange }: { value?: Mood; onChange: (m: Mood
   const name = useId()
   return (
     <fieldset className="moods">
-      <legend>Mood</legend>
+      <legend>Mood <small className="soft">Only used to mix your set.</small></legend>
       {[...MOODS, { id: undefined, name: 'None' }].map((m) => (
         <label key={m.name} className={`tab tab-${m.id ?? 'none'}`}>
           <input type="radio" name={name} checked={value === m.id} onChange={() => onChange(m.id)} />
@@ -107,7 +107,7 @@ export function Dialog({ title, onClose, children, wide, dark }: { title: string
     return () => { d.close(); from?.focus?.() }
   }, [])
   return (
-    <dialog ref={ref} className={`dialog ${wide ? 'wide' : ''} ${dark ? 'dark' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => { if (e.target === ref.current) onClose() }}>
+    <dialog ref={ref} className={`dialog ${wide ? 'wide' : ''} ${dark ? 'dark' : ''}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose() }} onClose={() => { if (ref.current && !ref.current.open) onClose() }} onMouseDown={(e) => { if (e.target === ref.current) onClose() }}>
       <div className="dialog-in">
         <header><h2 id={id}>{title}</h2><Button icon="close" quiet only onClick={onClose}>Close</Button></header>
         {children}

@@ -33,6 +33,17 @@ export function captionFor(piece: Piece, doc: Doc, book: (id: string) => Book | 
   return parts.map((t) => t.trim()).filter(Boolean).join('\n\n')
 }
 
+/** For each post, whether one before it has the very same caption. */
+export function repeats(pieces: Piece[], doc: Doc, book: (id: string) => Book | null): boolean[] {
+  const seen = new Set<string>()
+  return pieces.map((p) => {
+    const words = captionFor(p, doc, book).trim()
+    const again = !!words && seen.has(words)
+    seen.add(words)
+    return again
+  })
+}
+
 /** Adds a missing # and drops repeats. Never adds a tag. */
 export function tidyTags(raw: string): string {
   const seen = new Set<string>()

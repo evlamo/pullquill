@@ -6,7 +6,8 @@ import { gzipSync } from 'node:zlib'
 const files = (readdirSync('dist', { recursive: true, withFileTypes: true }))
   .filter((f) => f.isFile())
   .map((f) => `${f.parentPath}/${f.name}`.replace(/^dist\//, ''))
-  .filter((f) => !/^(?:sw\.js|index\.html)$|\.(?:mp4|webm)$/.test(f))
+  // The picture for shared links is asked for by other sites, never by the app.
+  .filter((f) => !/^(?:sw\.js|index\.html|home\/share\.jpg)$|\.(?:mp4|webm)$/.test(f))
   .sort()
 const hash = createHash('sha256')
 for (const f of ['index.html', ...files]) hash.update(f).update(readFileSync(`dist/${f}`))

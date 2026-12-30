@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-/** What the built page may load: its own files and nothing else. The browser refuses every other address, whatever the code asks for. */
+/** What the built page may load: its own files and nothing else. The browser refuses requests from the page to any other address. A worker is not bound by the page's rules. */
 const RULES = [
   "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' blob: data:", "media-src 'self' blob:", "font-src 'self'",
   "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'", "form-action 'none'", "base-uri 'none'",

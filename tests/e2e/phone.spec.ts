@@ -62,7 +62,7 @@ test('when the share sheet fails or is closed, the file can still be saved, and 
     expect(files).toEqual([])
     const d = await download(page, 'Save the file')
     expect(d.suggestedFilename()).toMatch(name)
-    await expect(job).toContainText('Saved to your downloads.')
+    await expect(job).toContainText('Your browser is saving it. Check your downloads.')
     await expect(job).not.toContainText('did not open')
     await job.getByRole('button', { name: 'Close' }).tap()
   }

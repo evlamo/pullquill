@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LOOK_LIST } from '../../looks/index.ts'
 import type { LookId } from '../../scene/types.ts'
-import { addLine, addOwnLine, editBook, editLine, linePiece, pasteLines, removeLine, setLook, type Pasted } from '../../store/actions.ts'
+import { addLine, addOwnLine, editBook, editLine, linePiece, notRead, pasteLines, removeLine, setLook, type Pasted } from '../../store/actions.ts'
 import { isLost, type Line } from '../../store/model.ts'
 import { saveSettings, useStore } from '../../store/store.ts'
 import { chapterAt, looseEnd } from '../../text/book.ts'
@@ -181,7 +181,8 @@ function Drawer({ w, line, open, setOpen, onPlay, onPaste }: { w: Work; line?: L
   const { rec, book, lines } = w
   const [ideas, setIdeas] = useState(false)
   const list = useRef<HTMLUListElement>(null)
-  useEffect(() => { list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }) }, [line?.id])
+  // While the ideas are open the author is reading those, so the list stays where it is.
+  useEffect(() => { if (!ideas) list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }) }, [line?.id])
   return (
     <section className={`drawer ${open ? 'open' : ''}`} aria-label="Marked lines">
       <header>
@@ -263,10 +264,13 @@ function PasteLines({ w, onClose, onPlay }: { w: Work; onClose: () => void; onPl
   const [text, setText] = useState('')
   const [got, setGot] = useState<Pasted | null>(null)
   const [left, setLeft] = useState<Pasted['close']>([])
+  const [told, setTold] = useState(false)
+  /** The first try to close with lines still open says so. The second one leaves them out. */
+  const close = () => (left.length && !told ? setTold(true) : onClose())
   const look = () => {
     const r = pasteLines(rec.id, text)
     if (r.first) onPlay(r.first)
-    if (!r.close.length && !r.left.length && !(book && r.own)) return onClose()
+    if (!r.close.length && !r.left.length && !r.over && !(book && r.own)) return onClose()
     setGot(r)
     setLeft(r.close)
   }
@@ -274,10 +278,10 @@ function PasteLines({ w, onClose, onPlay }: { w: Work; onClose: () => void; onPl
     onPlay(use === 'book' ? addLine(rec.id, c.match.start, c.match.end) : addOwnLine(rec.id, c.words, 'retyped', c.match.start))
     const rest = left.filter((x) => x !== c)
     setLeft(rest)
-    if (!rest.length && !got!.left.length) onClose()
+    if (!rest.length && !got!.left.length && !got!.over) onClose()
   }
   return (
-    <Dialog title={got ? (left.length ? 'Not the same as your book' : 'Your lines are in') : 'Paste lines you already have'} onClose={onClose} wide={!!got}>
+    <Dialog title={got ? (left.length ? 'Not the same as your book' : 'Your lines are in') : 'Paste lines you already have'} onClose={close} wide={!!got}>
       {!got ? (
         <>
           <label className="field"><span>One line per paragraph</span><textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} autoFocus /></label>
@@ -287,6 +291,13 @@ function PasteLines({ w, onClose, onPlay }: { w: Work; onClose: () => void; onPl
       ) : (
         <>
           {(got.exact > 0 || got.own > 0) && <p role="status">{[got.exact && `${got.exact} matched your book and ${got.exact === 1 ? 'is' : 'are'} marked.`, got.own && `${got.own === 1 ? '1 line is' : `${got.own} lines are`} not in your book. You can still use ${got.own === 1 ? 'it' : 'them'}.`].filter(Boolean).join(' ')}</p>}
+          {got.over > 0 && <p className="note">{notRead(got.over)}</p>}
+          {told && left.length > 0 && (
+            <div className="note" role="alert">
+              <p>{left.length === 1 ? '1 line still waits for your answer.' : `${left.length} lines still wait for your answer.`}</p>
+              <div className="row tight"><Button small onClick={onClose}>{left.length === 1 ? 'Leave it out' : 'Leave them out'}</Button></div>
+            </div>
+          )}
           {got.left.length > 0 && <LeftOff left={got.left} />}
           <ul className="diffs">
             {left.map((c) => (

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { indexBook, type Book } from '../text/book.ts'
 import type { BookText } from '../text/types.ts'
 import type { VideoKind } from '../render/encode.ts'
-import { db, getMeta, loadDoc, saveChanges, setMeta, wipe } from './db.ts'
+import { db, getMeta, loadDoc, saveChanges, wipe } from './db.ts'
 import { EMPTY, titleOf, type Doc, type Settings } from './model.ts'
 
 /** All state. Changes to the document go through commit(), which saves and can be undone. */
@@ -292,17 +292,28 @@ async function tellLost(): Promise<void> {
 
 // Settings
 
+/** Fields changed here and not stored yet. Only these are written, so a second tab keeps the ones it changed. */
+let mine: Partial<Settings> = {}
+
 export async function saveSettings(change: Partial<Settings>): Promise<void> {
-  const settings = { ...get().settings, ...change }
-  set({ settings })
-  await store('settings', () => setMeta('settings', get().settings))
+  mine = { ...mine, ...change }
+  set({ settings: { ...get().settings, ...change } })
+  await store('settings', async () => {
+    const now = mine
+    const tx = (await db()).transaction('meta', 'readwrite')
+    const all = { ...get().settings, ...((await tx.store.get('settings')) as Partial<Settings> | undefined), ...now }
+    await tx.store.put(all, 'settings')
+    await tx.done
+    if (mine === now) mine = {}
+    set({ settings: { ...all, ...mine } })
+  })
 }
 
 // Starting
 
 export async function reload(): Promise<void> {
   const doc = await loadDoc()
-  const settings = { ...DEFAULTS, ...(await getMeta<Settings>('settings')) }
+  const settings = { ...DEFAULTS, ...(await getMeta<Settings>('settings')), ...mine }
   saved = doc
   set((s) => ({ doc, settings, past: [], future: [], toast: staleToast(s.toast) }))
   await loadCoverUrls()
@@ -334,6 +345,7 @@ export async function deleteEverything(): Promise<void> {
   await writing
   saved = EMPTY
   owed.clear()
+  mine = {}
   books.clear()
   pictures.clear()
   blobs.clear()

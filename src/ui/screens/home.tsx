@@ -39,7 +39,7 @@ export default function Home() {
       <div className="hero">
         <div className="hero-page">
           <h1>Your best lines, already filmed.</h1>
-          <p className="lead">Mark a line in your novel. Get a finished video in the look of your series. No AI, and your book never leaves this {device}.</p>
+          <p className="lead">Mark a line in your novel. Get a finished video in the look of your series. No AI, and your book never leaves this {device}. <strong>Free, no account, no watermark.</strong></p>
           <div className="row"><Button main className="big" onClick={open.choose} disabled={open.busy}>Open a chapter</Button><button type="button" className="link" onClick={() => void trySample()}>Try it with Jane Eyre</button></div>
           {open.node}
           <p className="small-note">Word, EPUB or plain text. One chapter is enough, and a whole book works too.</p>

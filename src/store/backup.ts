@@ -6,7 +6,8 @@ import { DEFAULT_LOOK, SCHEMA, titleOf, type BookRec, type Doc, type Line, type 
 import { commit, coverBlob, flush, loadCoverUrls, loadText, putCover, putText, saveSettings, textKey, useStore } from './store.ts'
 
 /**
- * One ZIP with everything in it. Restoring checks every field and never replaces work that is already here.
+ * One ZIP with everything in it. Restoring checks every field. A book that is here too goes back to how it was in the
+ * backup, so the author is asked first when the two are not the same, and one Undo takes it back.
  * Fields it does not know are left out, such as the unlock codes and the free chapter in backups from before Pullquill was free.
  */
 
@@ -47,7 +48,8 @@ export type Restored = { ok: true; books: number; notes?: string[] } | { ok: fal
 
 class Bad extends Error {}
 
-export async function restoreBackup(file: Blob): Promise<Restored> {
+/** `ask` is given the titles of the books here that would change. Without a yes nothing does. */
+export async function restoreBackup(file: Blob, ask: (titles: string[]) => Promise<boolean> = async () => true): Promise<Restored> {
   if (file.size > 500 * 1024 * 1024) return { ok: false, says: 'This file is over 500 MB, so it is not a Pullquill backup.' }
   const files: Record<string, Uint8Array> = {}
   try {
@@ -106,6 +108,9 @@ export async function restoreBackup(file: Blob): Promise<Restored> {
       }
     }
 
+    const now = useStore.getState().doc
+    const other = Object.keys(doc.books).filter((k) => now.books[k] && !sameBook(k, doc, now)).map((k) => titleOf(now.books[k]!))
+    if (other.length && !(await ask(other))) return { ok: false, says: 'Nothing was changed.' }
     // Everything checked. Only now does anything change.
     for (const [id, t] of texts) {
       // Another manuscript may be stored under the same number. Undo needs it, so this one takes the next free number.
@@ -136,6 +141,15 @@ function tryText(f: Uint8Array, title: string): BookText | null {
   } catch {
     return null
   }
+}
+
+/** Whether a book here is as it is in the backup, with its marks, posts and look. Both are read by the same rules first. */
+function sameBook(id: string, backup: Doc, here: Doc): boolean {
+  const [a, b] = [backup, readDoc(JSON.parse(JSON.stringify(here)) as Any)].map((d) => {
+    const own = (t: Record<string, Line | Piece>) => Object.values(t).filter((x) => x.bookId === id).sort((x, y) => (x.id < y.id ? -1 : 1))
+    return JSON.stringify([d.books[id], { ...d.series[d.books[id]!.seriesId], bookIds: [] }, own(d.lines), own(d.pieces)])
+  })
+  return a === b
 }
 
 /** Takes a book out of what is restored, with its marks and posts. */
