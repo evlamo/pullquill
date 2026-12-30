@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Button, Icon, useDevice, useStill } from '../bits.tsx'
 import { trySample, useOpener } from '../common.tsx'
 import { FORMATS } from '../../kit/caption.ts'
@@ -42,6 +42,7 @@ export default function Home() {
           <p className="lead">Mark a line in your novel. Get a finished video in the look of your series. No AI, and your book never leaves this {device}.</p>
           <div className="row"><Button main className="big" onClick={open.choose} disabled={open.busy}>Open a chapter</Button><button type="button" className="link" onClick={() => void trySample()}>Try it with Jane Eyre</button></div>
           {open.node}
+          <p className="small-note">Word, EPUB or plain text. One chapter is enough, and a whole book works too.</p>
           <blockquote className="hero-text">
             <p>{film.before} {film.words.map((w, n) => <span key={n}><mark className={n <= lit ? 'lit' : ''}>{w.text}</mark>{' '}</span>)}</p>
             <footer>Jane Eyre, chapter 23. In the public domain.</footer>
@@ -74,13 +75,14 @@ export default function Home() {
       <section className="home-set">
         <h2>Five lines, twelve posts</h2>
         <p>Mark a few lines and “Fill my set” does the rest: videos for reels, carousels for the feed, graphics for your newsletter. Neighbors never look the same, and each comes with a caption in your own words. Every 2 days, that is more than three weeks of posts.</p>
-        <ol tabIndex={0} aria-label="Twelve posts made from five lines of Jane Eyre">{posts.map((p, n) => <li key={n}><img src={asset(`home/set-${n + 1}.jpg`)} width={p.w} height={480} loading="lazy" alt="" /><span>{n + 1}. {FORMATS[p.format as Format]}</span></li>)}</ol>
+        <ol tabIndex={0} aria-label="Twelve posts made from five lines of Jane Eyre">{posts.map((p, n) => <li key={n} style={{ '--w': p.w } as CSSProperties}><img src={asset(`home/set-${n + 1}.jpg`)} width={p.w} height={480} loading="lazy" alt="" /><span>{n + 1}. {FORMATS[p.format as Format]}</span></li>)}</ol>
       </section>
 
       <section className="home-test">
         <h2>Turn off your internet and try it</h2>
         <p>Load this page, switch off Wi-Fi, then open your chapter and make a video. It works, because your browser does all of it. There is no account and nothing to upload to.</p>
-        <p>No AI reads your book, picks your words or makes your pictures. <Link to="/how">How it works, and how to check</Link></p>
+        <p>No AI reads your book, picks your words or makes your pictures.</p>
+        <p><Link to="/how">How it works, and how to check</Link></p>
       </section>
 
       <section className="home-free">

@@ -453,7 +453,7 @@ code { overflow-wrap: anywhere }
 .home { background: var(--page) }
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 42%); min-height: calc(100dvh - 57px) }
 .hero-page { padding: clamp(32px, 6vh, 72px) clamp(24px, 6vw, 96px); display: grid; gap: 24px; align-content: center }
-.hero h1 { font-size: clamp(44px, 5.6vw, 72px); line-height: 1; font-stretch: 80%; letter-spacing: -.015em; max-width: 11ch }
+.hero h1 { font-size: clamp(44px, 5.6vw, 72px); line-height: 1; font-stretch: 80%; letter-spacing: -.015em; max-width: 14ch; text-wrap: balance }
 .hero .row { gap: 16px 24px }
 .hero-text { font: 19px/32px "PQ Page", Georgia, serif; max-width: 58ch; padding-top: 24px; border-top: 1px solid var(--hair) }
 .hero-text footer { font: 14px/20px "PQ App", system-ui, sans-serif; color: var(--soft); margin-top: 8px }
@@ -463,6 +463,7 @@ code { overflow-wrap: anywhere }
 .hero-stage { --tall: min(calc(100dvh - 105px), 760px) }
 .hero-stage video { width: min(100%, calc(var(--tall) * 9 / 16)); height: auto; aspect-ratio: 9 / 16 }
 .hero-stage .round { position: absolute; right: 16px; bottom: 16px; border: 1px solid var(--line) }
+.home p { text-wrap: pretty }
 .home section { padding: 80px clamp(24px, 6vw, 96px) }
 .home section h2 { font-size: 40px; line-height: 44px }
 .home-looks { background: var(--desk) }
@@ -473,9 +474,9 @@ code { overflow-wrap: anywhere }
 .home-set { background: var(--desk); container-type: inline-size }
 .home-set > p { margin: 12px 0 32px; max-width: 68ch }
 .home-set ol { display: flex; flex-wrap: wrap; gap: 20px 12px }
-.home-set li { flex: none }
-/* Two rows of six: the wider row holds two tall posts and four feed posts. */
-.home-set img { display: block; height: calc((100cqw - 64px) / 4.34); width: auto }
+/* Two rows of six, each as wide as the page. The start size fits six and never seven, and the rest of the row is shared out by shape, so every post in a row has the same height. */
+.home-set li { flex: var(--w) 1 calc((100cqw - 72px) * var(--w) / 2200) }
+.home-set img { display: block; width: 100%; height: auto }
 .home-set span { display: block; margin-top: 6px; font-size: 15px; line-height: 20px; color: var(--soft) }
 .home-series { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 64px; align-items: center }
 .home-series > div { display: grid; gap: 16px; max-width: 52ch }
@@ -509,7 +510,8 @@ code { overflow-wrap: anywhere }
   .top nav ul { gap: 12px }
   .hero{ grid-template-columns: 1fr; min-height: 0 }
   .home-looks ul { grid-template-columns: repeat(7, 150px); overflow-x: auto; margin: 0 -24px; padding: 0 24px 8px }
-  .home-set img { height: 264px }
+  .home-set li { flex: none }
+  .home-set img { height: 264px; width: auto }
   .home-set ol { flex-wrap: nowrap; overflow-x: auto; margin: 0 -24px; padding: 0 24px 8px }
   .home-series { grid-template-columns: 1fr; gap: 32px }
   .twice { justify-content: center }
