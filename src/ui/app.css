@@ -616,7 +616,8 @@ code { overflow-wrap: anywhere }
   .pieces .stage, .pieces .breaks { grid-column: 1; grid-row: auto }
   .pieces .stage { position: static; height: auto; overflow: visible; --tall: 440px }
   .step-pieces { scroll-padding-bottom: 124px }
-  .peek { position: sticky; bottom: 0; z-index: 2 }
+  /* The line shows where it ends when the large preview is coming in behind it. */
+  .peek { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -1px 0 var(--line) }
   .peek.away { visibility: hidden }
   .word { display: inline-block; min-width: 26px; max-width: 100%; padding: 0 1px; line-height: 44px; text-align: center }
   .pick, .breaks { padding: 16px }
