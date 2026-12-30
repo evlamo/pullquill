@@ -49,6 +49,19 @@ function scheduleSave(): void {
   timer = setTimeout(() => void flush(), Date.now() - wrote > 1000 ? 0 : 250)
 }
 
+/** Files and settings the browser refused. Each is tried again with the next save, and the warning stays until all of them are stored. */
+const owed = new Map<string, () => Promise<unknown>>()
+
+async function store(name: string, put: () => Promise<unknown>): Promise<void> {
+  try {
+    await put()
+    owed.delete(name)
+  } catch (e) {
+    owed.set(name, put)
+    failed(e)
+  }
+}
+
 /** Writes everything still waiting. Safe to call at any time. */
 export function flush(): Promise<void> {
   clearTimeout(timer)
@@ -56,18 +69,46 @@ export function flush(): Promise<void> {
   writing = writing.then(async () => {
     const from = saved
     const to = get().doc
-    if (from === to) return
+    if (from === to && !owed.size) return
     try {
-      await saveChanges(from, to)
-      saved = to
-      if (get().storage !== 'ok') set({ storage: 'ok' })
-      channel?.postMessage('changed')
+      if (from !== to) {
+        await saveChanges(from, to)
+        saved = to
+        channel?.postMessage('changed')
+      }
+      await keepFiles(from, to)
+      if (!owed.size && get().storage !== 'ok') set({ storage: 'ok' })
     } catch (e) {
       failed(e)
     }
   })
   return writing
 }
+
+/**
+ * Every manuscript and cover the books point to is stored too. A book that comes back with Undo may have lost its
+ * files in the meantime, and a file that did not fit is tried again. A file no book points to is let go.
+ */
+async function keepFiles(from: Doc, to: Doc): Promise<void> {
+  const wanted = new Set<string>()
+  for (const b of Object.values(to.books)) {
+    const was = from.books[b.id]
+    const key = textKey(b.id, b.edition)
+    const text = b.hasText && books.get(key)
+    const cover = b.cover && blobs.get(b.cover)
+    if (b.hasText) wanted.add(`texts ${key}`)
+    if (b.cover) wanted.add(`covers ${b.cover}`)
+    if (text && !(was?.hasText && was.edition === b.edition) && !(await (await db()).getKey('texts', key))) await storeText(key, { paras: [...text.paras], chapters: [...text.chapters] })
+    if (b.cover && cover && was?.cover !== b.cover && !(await (await db()).getKey('covers', b.cover))) await storeCover(b.cover, cover)
+  }
+  for (const [name, put] of [...owed]) {
+    if (name === 'settings' || wanted.has(name)) await store(name, put)
+    else owed.delete(name)
+  }
+}
+
+const storeText = (key: string, text: BookText) => store(`texts ${key}`, async () => (await db()).put('texts', text, key))
+const storeCover = (key: string, blob: Blob) => store(`covers ${key}`, async () => (await db()).put('covers', blob, key))
 
 function failed(e: unknown): void {
   const full = e instanceof DOMException && e.name === 'QuotaExceededError'
@@ -175,11 +216,7 @@ export async function loadText(bookId: string): Promise<Book | null> {
 export async function putText(bookId: string, edition: number, text: BookText): Promise<Book> {
   const b = indexBook(text)
   books.set(textKey(bookId, edition), b)
-  try {
-    await (await db()).put('texts', text, textKey(bookId, edition))
-  } catch (e) {
-    failed(e)
-  }
+  await storeText(textKey(bookId, edition), text)
   useTexts.setState((s) => ({ n: s.n + 1 }))
   return b
 }
@@ -216,11 +253,7 @@ export async function putCover(key: string, blob: Blob): Promise<void> {
   blobs.set(key, blob)
   pictures.delete(key)
   set((s) => ({ coverUrls: { ...s.coverUrls, [key]: URL.createObjectURL(blob) } }))
-  try {
-    await (await db()).put('covers', blob, key)
-  } catch (e) {
-    failed(e)
-  }
+  await storeCover(key, blob)
 }
 
 export async function loadCoverUrls(): Promise<void> {
@@ -233,6 +266,12 @@ export async function loadCoverUrls(): Promise<void> {
   if (Object.keys(urls).length) set((s) => ({ coverUrls: { ...s.coverUrls, ...urls } }))
 }
 
+const TAB = 'pullquill-tab'
+/** Held for as long as this tab is open. */
+const holdTab = () => void navigator.locks?.request(TAB, { mode: 'shared' }, () => new Promise(() => {}))
+/** Runs only while no other tab is open. Another tab may still undo a delete, and needs the files for it. */
+const whenAlone = async (run: () => Promise<void>): Promise<void> => { await navigator.locks?.request(TAB, { ifAvailable: true }, (lock) => (lock ? run() : undefined)) }
+
 /** Removes manuscripts and covers no record points to any more. Run at start, when nothing can be undone. */
 async function sweep(doc: Doc): Promise<void> {
   const d = await db()
@@ -242,12 +281,21 @@ async function sweep(doc: Doc): Promise<void> {
   for (const k of await d.getAllKeys('covers')) if (!covers.has(k)) await d.delete('covers', k)
 }
 
+/** A manuscript that never fit is gone after a restart. The book says so, and asks for the file again. */
+async function tellLost(): Promise<void> {
+  const have = new Set(await (await db()).getAllKeys('texts'))
+  const lost = Object.values(get().doc.books).filter((b) => b.hasText && !have.has(textKey(b.id, b.edition)))
+  if (!lost.length) return
+  note((d) => ({ ...d, books: { ...d.books, ...Object.fromEntries(lost.map((b) => [b.id, { ...b, hasText: false }])) } }))
+  toast(`This browser did not keep the manuscript of ${lost.map((b) => `“${titleOf(b)}”`).join(' and ')}. The marks and captions are here. Open the book and add the file again.`, { bad: true })
+}
+
 // Settings
 
 export async function saveSettings(change: Partial<Settings>): Promise<void> {
   const settings = { ...get().settings, ...change }
   set({ settings })
-  await setMeta('settings', settings).catch(failed)
+  await store('settings', () => setMeta('settings', get().settings))
 }
 
 // Starting
@@ -263,10 +311,14 @@ export async function reload(): Promise<void> {
 export async function start(): Promise<void> {
   try {
     await reload()
-    await sweep(get().doc)
+    await whenAlone(async () => {
+      await sweep(get().doc)
+      await tellLost()
+    })
   } catch (e) {
     failed(e)
   }
+  holdTab()
   set({ ready: true })
   // The video code is large, so it loads after the first screen is up.
   const { checkVideo } = await import('../render/encode.ts')
@@ -281,6 +333,7 @@ export async function deleteEverything(): Promise<void> {
   clearTimeout(timer)
   await writing
   saved = EMPTY
+  owed.clear()
   books.clear()
   pictures.clear()
   blobs.clear()

@@ -26,10 +26,10 @@ export async function attachText(bookId: string, f: File): Promise<string | null
     found++
   }
   if (found) toast(`${found} ${found === 1 ? 'line matches' : 'lines match'} your book.`)
-  if (!had) return null
+  if (!had && !lost.length) return null
   if (!lost.length) {
     toast('New edition in place. Every marked line is still in it.')
     return null
   }
-  return `The new edition is in place. ${lost.length === 1 ? 'This marked line is' : 'These marked lines are'} no longer in it: ${ended(lost.map((l) => inMarks(shorten(showLine(l, null).text, 90))).join('; '))} Mark ${lost.length === 1 ? 'it' : 'them'} again to use ${lost.length === 1 ? 'it' : 'them'}.`
+  return `The ${had ? 'new edition' : 'manuscript'} is in place. ${lost.length === 1 ? 'This marked line is' : 'These marked lines are'} ${had ? 'no longer' : 'not'} in it: ${ended(lost.map((l) => inMarks(shorten(showLine(l, null).text, 90))).join('; '))} Mark ${lost.length === 1 ? 'it' : 'them'} again to use ${lost.length === 1 ? 'it' : 'them'}.`
 }

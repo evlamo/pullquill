@@ -11,7 +11,7 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: app, trace: 'off', screenshot: 'only-on-failure', acceptDownloads: true },
   projects: [
-    { name: 'computer', testMatch: ['journey.spec.ts', 'computer.spec.ts'], use: { viewport: { width: 1280, height: 800 } } },
+    { name: 'computer', testMatch: ['journey.spec.ts', 'computer.spec.ts', 'keep.spec.ts'], use: { viewport: { width: 1280, height: 800 } } },
     { name: 'phone', testMatch: ['journey.spec.ts', 'phone.spec.ts'], use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } },
     { name: 'drawing', testMatch: 'drawing.spec.ts', use: { baseURL: 'http://localhost:4354', viewport: { width: 512, height: 512 } } },
   ],

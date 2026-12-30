@@ -44,7 +44,7 @@ function App() {
   }, [path])
   useEffect(() => {
     if (!note) return
-    const t = setTimeout(clearToast, note.undo || note.bad ? 9000 : 5000)
+    const t = setTimeout(clearToast, Math.max(note.undo || note.bad ? 9000 : 5000, note.text.length * 90))
     return () => clearTimeout(t)
   }, [note])
   useEffect(() => {

@@ -6,8 +6,10 @@ import { Button, once } from './bits.tsx'
 export async function saveBackup(): Promise<void> {
   const { makeBackup } = await import('../store/backup.ts')
   try {
-    saveFile(await makeBackup(), `pullquill-backup-${today()}.zip`)
-    toast('Backup saved to your downloads.')
+    const missing: string[] = []
+    saveFile(await makeBackup((what) => missing.push(what)), `pullquill-backup-${today()}.zip`)
+    if (missing.length) toast(`This backup is not complete: ${missing.join(' and ')} could not be read from this browser. Keep your own copy of the file. Everything else is in the backup.`, { bad: true })
+    else toast('Backup saved to your downloads.')
   } catch {
     toast('The backup could not be made. Close other tabs to free some memory, then try again.', { bad: true })
   }
@@ -20,7 +22,7 @@ export function BackupButtons() {
     if (!f) return
     const { restoreBackup } = await import('../store/backup.ts')
     const r = await restoreBackup(f)
-    setSays(r.ok ? { bad: false, text: `${r.books} ${r.books === 1 ? 'book' : 'books'} restored.` } : { bad: true, text: r.says })
+    setSays(r.ok ? { bad: !!r.notes, text: [`${r.books} ${r.books === 1 ? 'book' : 'books'} restored.`, ...(r.notes ?? [])].join(' ') } : { bad: true, text: r.says })
   }
   return (
     <>

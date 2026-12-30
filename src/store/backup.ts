@@ -2,7 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 import { LOOKS } from '../looks/index.ts'
 import type { BookText, Chapter, Para } from '../text/types.ts'
 import { db, tidyDoc } from './db.ts'
-import { DEFAULT_LOOK, SCHEMA, type BookRec, type Doc, type Line, type Mix, type Piece, type Series } from './model.ts'
+import { DEFAULT_LOOK, SCHEMA, titleOf, type BookRec, type Doc, type Line, type Mix, type Piece, type Series } from './model.ts'
 import { commit, coverBlob, flush, loadCoverUrls, loadText, putCover, putText, saveSettings, textKey, useStore } from './store.ts'
 
 /**
@@ -12,7 +12,8 @@ import { commit, coverBlob, flush, loadCoverUrls, loadText, putCover, putText, s
 
 const APP = 'pullquill-backup'
 
-export async function makeBackup(): Promise<Blob> {
+/** Names each manuscript and cover that could not be put in, such as "the manuscript of “Tide”". The marks and captions are always in it. */
+export async function makeBackup(missing: (what: string) => void = () => {}): Promise<Blob> {
   await flush()
   const { doc, settings } = useStore.getState()
   const zip: Zippable = {}
@@ -21,19 +22,19 @@ export async function makeBackup(): Promise<Blob> {
   const d = await db().catch(() => null)
   for (const b of Object.values(doc.books)) {
     if (b.hasText) {
-      const t = (await d?.get('texts', textKey(b.id, b.edition)).catch(() => undefined)) ?? (await loadText(b.id))
+      const t = (await d?.get('texts', textKey(b.id, b.edition)).catch(() => undefined)) ?? (await loadText(b.id).catch(() => null))
       if (t) {
         const text: BookText = { paras: [...t.paras], chapters: [...t.chapters] } as BookText
         zip[`texts/${b.id}.json`] = strToU8(JSON.stringify(text))
         texts.push(b.id)
-      }
+      } else missing(`the manuscript of “${titleOf(b)}”`)
     }
     if (b.cover) {
       const blob = await coverBlob(b.cover)
       if (blob) {
         zip[`covers/${b.cover}`] = [new Uint8Array(await blob.arrayBuffer()), { level: 0 }]
         covers.push(b.cover)
-      }
+      } else missing(`the cover of “${titleOf(b)}”`)
     }
   }
   zip['backup.json'] = strToU8(JSON.stringify({ app: APP, schema: SCHEMA, made: new Date().toISOString(), doc, settings, texts, covers }))
@@ -41,22 +42,28 @@ export async function makeBackup(): Promise<Blob> {
   return new Blob([zipSync(zip) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
 }
 
-export type Restored = { ok: true; books: number } | { ok: false; says: string }
+/** How many whole books came back, and a sentence for each thing the backup did not have. */
+export type Restored = { ok: true; books: number; notes?: string[] } | { ok: false; says: string }
 
 class Bad extends Error {}
 
 export async function restoreBackup(file: Blob): Promise<Restored> {
   if (file.size > 500 * 1024 * 1024) return { ok: false, says: 'This file is over 500 MB, so it is not a Pullquill backup.' }
-  let files: Record<string, Uint8Array>
+  const files: Record<string, Uint8Array> = {}
   try {
+    const zip = new Uint8Array(await file.arrayBuffer())
+    const names: string[] = []
     let total = 0
-    files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
+    unzipSync(zip, {
       filter: (f) => {
         total += f.originalSize
         if (total > 1024 * 1024 * 1024) throw new Bad('This backup unpacks to more than 1 GB, so it was not opened.')
-        return /^(?:backup\.json|texts\/[\w-]+\.json|covers\/[\w-]+)$/.test(f.name)
+        if (/^(?:backup\.json|texts\/[\w-]+\.json|covers\/[\w-]+)$/.test(f.name)) names.push(f.name)
+        return false
       },
     })
+    // One by one, so a damaged file takes only its own book along. That book is named below.
+    for (const name of names) try { Object.assign(files, unzipSync(zip, { filter: (f) => f.name === name })) } catch { continue }
   } catch (e) {
     return { ok: false, says: e instanceof Bad ? e.message : 'This is not a ZIP file, or it is damaged. Choose the file Pullquill saved.' }
   }
@@ -67,11 +74,24 @@ export async function restoreBackup(file: Blob): Promise<Restored> {
     if (raw.app !== APP) throw new Bad('This ZIP is not a Pullquill backup.')
     if (typeof raw.schema !== 'number' || raw.schema > SCHEMA) throw new Bad('This backup came from a newer version of Pullquill. Reload the page to update, then try again.')
     const doc = tidyDoc(readDoc(obj(raw.doc, 'the shelf')))
+    const here = useStore.getState().doc
+    const notes: string[] = []
+    let whole = Object.keys(doc.books).length
     const texts = new Map<string, BookText>()
     for (const b of Object.values(doc.books)) {
       const f = files[`texts/${b.id}.json`]
-      if (f) texts.set(b.id, readText(JSON.parse(strFromU8(f)), b.title))
-      else if (b.hasText) throw new Bad(`The manuscript of “${b.title || 'Untitled book'}” is missing from this backup.`)
+      const t = f ? tryText(f, b.title) : null
+      if (t) texts.set(b.id, t)
+      if (t || !b.hasText) continue
+      whole--
+      if (here.books[b.id]) {
+        // The copy here may be whole, so it stays.
+        leaveOut(doc, b.id)
+        notes.push(`The manuscript of “${titleOf(b)}” is not whole in this backup, so your copy here was not changed.`)
+      } else {
+        b.hasText = false
+        notes.push(`The manuscript of “${titleOf(b)}” is not whole in this backup. Its marks and captions are back. Open the book and add the file again.`)
+      }
     }
     const covers = new Map<string, Blob>()
     for (const b of Object.values(doc.books)) {
@@ -79,11 +99,19 @@ export async function restoreBackup(file: Blob): Promise<Restored> {
       if (!b.cover) continue
       const type = f && (f[0] === 0x89 && f[1] === 0x50 ? 'image/png' : f[0] === 0xff && f[1] === 0xd8 ? 'image/jpeg' : null)
       if (f && type) covers.set(b.cover, new Blob([f as Uint8Array<ArrayBuffer>], { type }))
-      else { delete b.cover; delete b.coverColors }
+      else if (!(await coverBlob(b.cover))) {
+        delete b.cover
+        delete b.coverColors
+        notes.push(`The cover of “${titleOf(b)}” is not whole in this backup. Add it again.`)
+      }
     }
 
     // Everything checked. Only now does anything change.
-    for (const [id, t] of texts) await putText(id, doc.books[id]!.edition, t)
+    for (const [id, t] of texts) {
+      // Another manuscript may be stored under the same number. Undo needs it, so this one takes the next free number.
+      doc.books[id]!.edition = await freeEdition(id, doc.books[id]!.edition, t)
+      await putText(id, doc.books[id]!.edition, t)
+    }
     for (const [key, blob] of covers) await putCover(key, blob)
     commit('Restore a backup', (now) => tidyDoc({
       series: { ...now.series, ...doc.series }, books: { ...now.books, ...doc.books }, lines: { ...now.lines, ...doc.lines }, pieces: { ...now.pieces, ...doc.pieces },
@@ -96,10 +124,33 @@ export async function restoreBackup(file: Blob): Promise<Restored> {
     })
     await flush()
     await loadCoverUrls()
-    return { ok: true, books: Object.keys(doc.books).length }
+    return { ok: true, books: whole, ...(notes.length ? { notes } : {}) }
   } catch (e) {
     return { ok: false, says: `${e instanceof Bad ? e.message : 'Part of this backup is damaged and could not be read.'} Nothing was changed.` }
   }
+}
+
+function tryText(f: Uint8Array, title: string): BookText | null {
+  try {
+    return readText(JSON.parse(strFromU8(f)), title)
+  } catch {
+    return null
+  }
+}
+
+/** Takes a book out of what is restored, with its marks and posts. */
+function leaveOut(d: Doc, id: string): void {
+  delete d.books[id]
+  for (const l of Object.values(d.lines)) if (l.bookId === id) delete d.lines[l.id]
+  for (const p of Object.values(d.pieces)) if (p.bookId === id) delete d.pieces[p.id]
+}
+
+async function freeEdition(id: string, edition: number, t: BookText): Promise<number> {
+  const d = await db().catch(() => null)
+  const there = await d?.get('texts', textKey(id, edition)).catch(() => undefined)
+  if (!d || !there || JSON.stringify(readText(there, '')) === JSON.stringify(t)) return edition
+  const used = (await d.getAllKeys('texts')).filter((k) => k.startsWith(`${id}:`)).map((k) => Number(k.slice(id.length + 1)))
+  return Math.max(edition, ...used) + 1
 }
 
 // Field checks
