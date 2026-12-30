@@ -41,8 +41,8 @@ describe('opening the sample novels', () => {
   })
 })
 
-describe('the examples in section 6', () => {
-  it('E1 adds the opening mark', () => {
+describe('quotation marks, close matches and Word files', () => {
+  it('adds the opening mark', () => {
     const l = mark(heights, 'Whatever our souls are made of, his and mine are the same; and Linton’s is as different as a moonbeam from lightning, or frost from fire.”')
     const s = showLine(l, heights)
     expect(s.text).toBe('“Whatever our souls are made of, his and mine are the same; and Linton’s is as different as a moonbeam from lightning, or frost from fire.”')
@@ -51,7 +51,7 @@ describe('the examples in section 6', () => {
     expect(heights.chapters[chapterAt(heights, l.start)]!.title).toBe('Chapter IX')
     expect(showLine({ ...l, quotes: 'printed' }, heights).text).toBe(l.words)
   })
-  it('E2 leaves wholly spoken words alone and offers marks', () => {
+  it('leaves wholly spoken words alone and offers marks', () => {
     const l = mark(heights, 'Whatever our souls are made of, his and mine are the same')
     const s = showLine(l, heights)
     expect(s.text).toBe(l.words)
@@ -60,19 +60,19 @@ describe('the examples in section 6', () => {
     expect(showLine({ ...l, quotes: 'both' }, heights).text).toBe(`“${l.words}”`)
     expect(std({ ...l, quotes: 'both' }, heights)).toBe('exact')
   })
-  it('E3 adds the closing mark', () => {
+  it('adds the closing mark', () => {
     const s = showLine(mark(jane, '“I am no bird; and no net ensnares me;'), jane)
     expect(s.text).toBe('“I am no bird; and no net ensnares me;”')
     expect(s.notes).toEqual(['Closing quotation mark added'])
   })
-  it('E4 keeps 26 words unchanged', () => {
+  it('keeps 26 words unchanged', () => {
     const words = '“I am no bird; and no net ensnares me; I am a free human being with an independent will, which I now exert to leave you.”'
     const s = showLine(mark(jane, words), jane)
     expect(s.text).toBe(words)
     expect(s.text.split(' ')).toHaveLength(26)
     expect(s.notes).toEqual([])
   })
-  it('E5 matches straight quotes and shows the curly ones', () => {
+  it('matches straight quotes and shows the curly ones', () => {
     const m = matchLine('"I am no bird; and no net ensnares me;"', jane)
     if (m.kind !== 'exact') throw new Error(m.kind)
     const l: LineRef = { source: 'book', start: m.start, end: m.end, words: jane.text.slice(m.start, m.end), quotes: m.quotes }
@@ -80,7 +80,7 @@ describe('the examples in section 6', () => {
     expect(showLine(l, jane).notes).toEqual(['Closing quotation mark added'])
     expect(std(l, jane)).toBe('exact')
   })
-  it('E6 says which mark is missing', () => {
+  it('says which mark is missing', () => {
     const m = matchLine('I am no bird and no net ensnares me', jane)
     if (m.kind !== 'close') throw new Error(m.kind)
     expect(m.says).toBe('A semicolon is missing.')
@@ -102,14 +102,14 @@ describe('the examples in section 6', () => {
     expect(parts('She can’t forgive him and he knows it.')).toBe('She can’t forgive him[book:,] and he knows it.')
     expect(parts('Wait, no,” he said (twice), “not yet.')).toBe('Wait[yours:,][book:—]no,” he said (twice), “not yet.')
   })
-  it('E8 never mistakes an apostrophe for a mark', () => {
+  it('never mistakes an apostrophe for a mark', () => {
     const b = book('Chapter 1\n\n‘Don’t,’ she said. ‘It’s the dogs’ bowl.’')
     const s = showLine(mark(b, '‘Don’t,’ she said. ‘It’s the dogs’ bowl.’'), b)
     expect(s.text).toBe('‘Don’t,’ she said. ‘It’s the dogs’ bowl.’')
     expect(s.notes).toEqual([])
     expect(s.unsure).toBe(false)
   })
-  it('E9 closes a speech that runs into the next paragraph', () => {
+  it('closes a speech that runs into the next paragraph', () => {
     const b = book('“I waited for you all winter.\n\n“I would wait again.”')
     const s = showLine(mark(b, '“I waited for you all winter.'), b)
     expect(s.text).toBe('“I waited for you all winter.”')
@@ -118,7 +118,7 @@ describe('the examples in section 6', () => {
     expect(both.text).toBe('“I waited for you all winter. “I would wait again.”')
     expect(both.notes).toEqual([])
   })
-  it('E10 reads tracked changes as accepted', () => {
+  it('reads tracked changes as accepted', () => {
     const o = openManuscript('a.docx', docx(para(`${run('I ')}<w:del><w:r><w:delText>never</w:delText></w:r></w:del><w:ins>${run('always')}</w:ins>${run(' knew.')}`)))
     expect(o.text.paras.map((p) => p.t)).toEqual(['I always knew.'])
     expect(o.notes[0]).toContain('tracked changes')
@@ -224,7 +224,7 @@ describe('matching pasted lines', () => {
   it('counts each change once, whatever it is made of', () => {
     const b = book('Chapter One\n\nShe kept the letter, the ring and the dog; he kept the house. Nobody kept the peace.')
     const says = (mine: string) => { const m = matchLine(mine, b); return m.kind === 'close' ? m.says : m.kind }
-    // One comma and one capital, as in review 9.
+    // One comma and one capital, with everything else the same.
     expect(says('she kept the letter; the ring and the dog; he kept the house.')).toBe('2 places differ.')
     expect(says('She kept the letter, the ring and the cat; he kept the house.')).toBe('The book has “dog”, not “cat”.')
     expect(says('She kept the letter, the ring and the dog, he kept the house.')).toBe('The book has “;”, not “,”.')
@@ -266,6 +266,26 @@ describe('matching pasted lines', () => {
     }
     expect(all).toBeGreaterThan(500)
     expect(wrong / all).toBeLessThan(0.02)
+  })
+  it('shows every word that taking the book’s version would add', () => {
+    // The page has “for half-an-hour”, so the rest of the joined word comes along and has to be seen first.
+    const m = matchLine('they both went to bed; they were whispering together for half-an.', jane)
+    expect(m).toMatchObject({ kind: 'close', says: 'The book has “-hour”, not “.”.' })
+    // What is shown as the book’s side is what would be taken, for lines cut in the middle and closed with a full stop.
+    const letters = (t: string) => t.replace(/[^\p{L}\p{N}]/gu, '')
+    let n = 0
+    for (const b of [jane, heights]) for (const p of b.paras) for (const s of p.t.matchAll(/(?<![\p{L}\p{N}’'-])(?:[\p{L}’]+ ){3,9}[\p{L}]+(?=-[\p{L}])/gu)) {
+      const got = matchLine(`${s[0]}.`, b)
+      if (got.kind !== 'close') continue
+      n++
+      const shown = got.diff.filter((d) => d.kind !== 'yours').map((d) => d.text).join('')
+      expect(letters(shown), s[0]).toBe(letters(b.text.slice(got.start, got.end)))
+    }
+    expect(n).toBeGreaterThan(300)
+  })
+  it('offers the place that has all of the words, not one that has most of them', () => {
+    const m = matchLine('I resumed my notice.', jane)
+    expect(m.kind === 'close' && jane.text.slice(m.start, m.end)).toBe('“I resumed my notice of you.')
   })
   it('puts marks back when the author pasted them around speech', () => {
     expect(matchLine('“Whatever our souls are made of, his and mine are the same”', heights)).toMatchObject({ kind: 'exact', quotes: 'both' })

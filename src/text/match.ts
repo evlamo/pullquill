@@ -70,7 +70,7 @@ function exactly(line: string, book: Book, near: number): Extract<Match, { kind:
   const whole = closest(want)
   if (whole !== undefined) return exact(book, whole, whole + want.length)
 
-  // The outer marks may be the author's own, as in E5. Look for the words without them.
+  // The outer marks may be the author's own, as in a line typed with straight quotes. Look for the words without them.
   const lead = /^["']+/.exec(want)?.[0].length ?? 0
   const tail = /["']+$/.exec(want)?.[0].length ?? 0
   for (const [l, r] of [[0, tail], [lead, 0], [lead, tail]] as const) {
@@ -175,21 +175,29 @@ function nearest(line: string, book: Book): { score: number; match: Match } | nu
     const b = to + 1 < index.at.length ? index.at[to + 1]! : flat.length
     const theirs = tokens(book.text.slice(a, b), a)
     const got = align(mine, theirs, sentencesOf(book, theirs))
-    if (got && (!winner || got.score > winner.score)) winner = got
+    // A place with all of our words wins a near tie: "I resumed my notice." is "I resumed my notice of you.", not "I resumed my task,".
+    if (got && (!winner || rank(got) > rank(winner))) winner = got
   }
   if (!winner || winner.score < 0.6) return null
   const range = snapToWords(book.text, winner.start, winner.end)
   if (!range) return null
   const { diff, score, skips } = winner
   const close = (says: string) => ({ score, match: { kind: 'close' as const, start: range[0], end: range[1], diff, says, ...(skips && { skips: book.text.slice(...skips).replace(/\n/g, ' ') }) } })
-  if (skips) return close('Yours passes over a sentence of the book.')
-  // Every word is the same, so the difference is at an edge: the end of a possessive, or half of a joined word.
-  if (diff.every((d) => d.kind === 'same')) {
-    const [before, after] = [book.text.slice(range[0], winner.start), book.text.slice(winner.end, range[1])]
-    if (before) diff.unshift({ kind: 'book', text: before })
-    if (after) diff.push({ kind: 'book', text: after })
-    if (/^['’]$/.test(after) || (!after && /^['’]$/.test(before))) return close('An apostrophe is missing.')
+  // The range was widened to whole words, so the end of a possessive or half of a joined word may be new.
+  // A word is always shown. A mark alone is shown only when nothing else differs.
+  const [before, after] = [book.text.slice(range[0], winner.start), book.text.slice(winner.end, range[1])]
+  const alike = diff.every((d) => d.kind === 'same')
+  const add = (text: string, last: boolean) => {
+    if (!text || !(alike || /[\p{L}\p{N}]/u.test(text))) return
+    const edge = diff.at(last ? -1 : 0)
+    if (edge?.kind === 'book') edge.text = last ? edge.text + text : text + edge.text
+    else if (last) diff.push({ kind: 'book', text })
+    else diff.unshift({ kind: 'book', text })
   }
+  add(before, false)
+  add(after, true)
+  if (skips) return close('Yours passes over a sentence of the book.')
+  if (alike && (/^['’]$/.test(after) || (!after && /^['’]$/.test(before)))) return close('An apostrophe is missing.')
   return close(describe(diff))
 }
 
@@ -220,7 +228,10 @@ function sentencesOf(book: Book, theirs: Token[]): number[] {
 
 const isWord = (t: Token) => /[\p{L}\p{N}]/u.test(t.key)
 
-interface Aligned { score: number; start: number; end: number; diff: DiffPart[]; skips?: [number, number] }
+const rank = (a: Aligned) => a.score + (a.whole ? 0.05 : 0)
+
+/** `whole` is true when every word of ours stands in the book there. */
+interface Aligned { score: number; whole: boolean; start: number; end: number; diff: DiffPart[]; skips?: [number, number] }
 
 /** Lines the two up word by word and mark by mark. Outer quotation marks are left out of the count. */
 function align(mine: Token[], theirs: Token[], sentence: number[]): Aligned | null {
@@ -312,7 +323,7 @@ function align(mine: Token[], theirs: Token[], sentence: number[]): Aligned | nu
       y = py + 1
     }
   }
-  return { score: got / all, start: theirs[from]!.at, end: theirs[to]!.at + theirs[to]!.text.length, diff, skips }
+  return { score: got / all, whole: pairs.filter(([x]) => isWord(a[x]!)).length === count(a), start: theirs[from]!.at, end: theirs[to]!.at + theirs[to]!.text.length, diff, skips }
 }
 
 function trimQuotes(t: Token[]): Token[] {
