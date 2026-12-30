@@ -21,7 +21,7 @@ test.beforeAll(async ({ browser }) => {
 })
 test.afterAll(() => page.close())
 
-test('S14 S17 no look cuts, overflows or shrinks any line, in any size', async () => {
+test('no look cuts, overflows or shrinks any line, in any size', async () => {
   const bad = await page.evaluate((looks) => {
     const lab = (window as unknown as W).lab
     const out: string[] = []
@@ -47,7 +47,7 @@ test('S14 S17 no look cuts, overflows or shrinks any line, in any size', async (
   expect(bad.out.slice(0, 20)).toEqual([])
 })
 
-test('S15 S17 words stay readable on every look, ground and cover color, on real pixels', async () => {
+test('words stay readable on every look, ground and cover color, on real pixels', async () => {
   test.setTimeout(300_000)
   const r = await page.evaluate(([looks, hard]) => {
     const lab = (window as unknown as W).lab
@@ -66,7 +66,7 @@ test('S15 S17 words stay readable on every look, ground and cover color, on real
   expect(r.out.slice(0, 20)).toEqual([])
 })
 
-test('S17 stressed words stay readable on every look, ground and cover color, and choosing none really is none', async () => {
+test('stressed words stay readable on every look, ground and cover color, and choosing none really is none', async () => {
   test.setTimeout(300_000)
   const r = await page.evaluate(([looks, hard]) => {
     const lab = (window as unknown as W).lab
@@ -93,7 +93,7 @@ test('S17 stressed words stay readable on every look, ground and cover color, an
   }
 })
 
-test('S17 the words painted in another color are exactly the ones Pieces marks, in every kind of file', async () => {
+test('the words painted in another color are exactly the ones Pieces marks, in every kind of file', async () => {
   const lines = ['“I will never forgive you,” she whispered.', '“You burned the rice,” Teo said.', '“You burned the rice,” said Teo.', '“Stay,” he said.', '“Watch me,” she said, and she turned the key.', 'He asked nothing of me but the truth, and I gave him everything else.', '“I never left you. I only stopped knocking on a door you had already locked, and then I went home.”']
   let stressed = 0
   for (const look of ['thorn', 'cold'] as const) for (const ground of [0, 1, 2]) for (const [format, size] of [['video', 'story'], ['carousel', 'feed'], ['graphic', 'feed']] as const) for (const say of lines) for (const stress of [undefined, [1]]) {
@@ -113,7 +113,7 @@ test('S17 the words painted in another color are exactly the ones Pieces marks, 
   expect(stressed).toBeGreaterThan(300)
 })
 
-test('S17 stressed words stand out at least as much as the words around them, on every ground and cover color', async () => {
+test('stressed words stand out at least as much as the words around them, on every ground and cover color', async () => {
   test.setTimeout(300_000)
   let n = 0
   for (const look of LOOKS) {
@@ -143,7 +143,7 @@ test('S17 stressed words stand out at least as much as the words around them, on
   expect(n).toBeGreaterThan(2000)
 })
 
-test('S14 every look keeps moving, on every card and on the last one', async () => {
+test('every look keeps moving, on every card and on the last one', async () => {
   test.setTimeout(600_000)
   const all: string[] = []
   for (const look of LOOKS) {
@@ -159,14 +159,14 @@ test('S14 every look keeps moving, on every card and on the last one', async () 
   console.log(`      most time without movement, and the longest: ${all.join(', ')}`)
 })
 
-test('S14 in Meet Cute the shapes never run behind the words', async () => {
+test('in Meet Cute the shapes never run behind the words', async () => {
   for (const [format, size] of [['video', 'story'], ['carousel', 'feed'], ['graphic', 'feed'], ['graphic', 'square'], ['graphic', 'wide']] as const) for (const text of ['w1', 'w4', 'w26', 'w70', 'hard']) for (const place of ['upper', 'middle', 'lower'] as const) for (const lettering of [0, 1, 2] as const) {
     const spread = await page.evaluate((a) => (window as unknown as W).lab.behind(a), { look: 'meet', format, size, text, place, lettering, credit: true } as Ask)
     for (const v of spread) expect(v, `${format} ${size} ${text} ${place} ${lettering}`).toBeLessThan(0.02)
   }
 })
 
-test('S14 S33 no shape touches any text, and nothing is painted over one, with long names', async () => {
+test('no shape touches any text, and nothing is painted over one, with long names', async () => {
   test.setTimeout(400_000)
   let n = 0
   for (const look of LOOKS) {
@@ -190,7 +190,7 @@ test('S14 S33 no shape touches any text, and nothing is painted over one, with l
   console.log(`      ${n} pieces searched for shapes behind their words, titles, names and credit`)
 })
 
-test('S14 rows never strand a word or part a name, and a title that fits stays on one row', async () => {
+test('rows never strand a word or part a name, and a title that fits stays on one row', async () => {
   test.setTimeout(300_000)
   const novel = readFileSync('tests/fixtures/jane-eyre.txt', 'utf8').replace(/\r/g, '').split(/\n\s*\n/).map((p) => p.replace(/[\s_]+/g, ' ').trim())
   const said = novel.filter((p) => p.length > 20 && p.length < 420 && !/CHAPTER|Gutenberg/.test(p))
@@ -227,7 +227,7 @@ test('S14 rows never strand a word or part a name, and a title that fits stays o
   expect(r.bad.length / r.rows).toBeLessThan(0.002)
 })
 
-test('S14 in a short line each sentence has rows of its own, and nobody is cut from what they say', async () => {
+test('in a short line each sentence has rows of its own, and nobody is cut from what they say', async () => {
   // Twelve lines that once broke badly, and more of the same kind.
   const short = ['I didn’t fall for him. I was pushed.', '“Mine,” he growled.', '“Yours,” she said.', '“Stay,” he begged.', 'He lied. I let him.', 'She ran. He followed.', 'I hated him. I married him.', '“Don’t go.” He went.', 'We were happy. It was a Tuesday.', 'He was dead. He was also late.', '“I hated you,” she said, “until I didn’t.”', '“You should be,” he said.',
     '“Come here,” said Teo.', 'He said, “Stay.” So I stayed.', '“No. Not again.”', '“Run,” the duke said. “Now.”', 'He kissed me. I kissed him back. We were doomed.', '“You’re late,” he said. “You’re dead,” I said.', 'The house was empty. The kettle was still warm.', '“I love you.” “I know.”']
@@ -255,7 +255,7 @@ const SIZES = [['video', 'story'], ['carousel', 'feed'], ['carousel', 'story'], 
 /** Ten lines that once broke badly: a setup, then the punch line, in 13 to 16 words. */
 const TWO = ['I was not the first wife. I was not even the first this year.', 'He said he would wait for me until spring. He did not say which one.', 'The letter was three lines long and it ruined me. I kept it anyway.', 'She had been dead for a week. It had not improved her manners at all.', 'My husband came home on a Tuesday. We had buried him the Friday before.', '“You said you would never come back here.” “I said a lot of things to you.”', 'There is one rule in this house. Nobody opens the blue door after dark.', 'I have loved you since the day we met. I have hated you slightly longer.', 'We were happy for exactly nine days. On the tenth I found the other ring.', 'The dragon was not the problem. The problem was the man who had named it.']
 
-test('S14 no row ends on the first words of a sentence, and up to twenty words each sentence has rows of its own', async () => {
+test('no row ends on the first words of a sentence, and up to twenty words each sentence has rows of its own', async () => {
   test.setTimeout(300_000)
   const lines = [...TWO, 'The duke was late. He was also bleeding, and it was not entirely his own blood on the carpet.', 'The first time I died, it was raining. The second time, I brought an umbrella and a grudge.', '“I don’t do second chances,” I said. He smiled. “Good. This is our third.”',
     // More than twenty words.
@@ -298,7 +298,7 @@ const TALKS = [
   ['“Stay.”', '“You know I can’t, not with the river this high and your brother waiting at the ferry with a gun.”', '“Then take the horse.”'],
 ]
 
-test('S14 S20 letters do not jump in size inside a video, a carousel or a conversation', async () => {
+test('letters do not jump in size inside a video, a carousel or a conversation', async () => {
   const r = await page.evaluate(([looks, long, talks]) => {
     const lab = (window as unknown as W).lab
     const bad: string[] = []
@@ -325,7 +325,7 @@ test('S14 S20 letters do not jump in size inside a video, a carousel or a conver
 const COMMAS = ['If the sea wants me back, it can come and ask.', 'I have buried three husbands, and I only meant to bury two.', 'If you want the crown, take it off my head.', 'When the bells stopped, we knew he was lying.', 'She loved him, which was her second mistake.', 'He was a good man, so I left him alone.', 'By the time he looked up, I had stolen his watch.', 'I was never lost, I was only early.', 'You are not my enemy, but you are standing where he stood.', 'Every night he locked the gate, and every night I climbed it.', 'He asked for the truth, so I gave him the salt instead.', 'If this is a dream, do not let him wake me.', 'I kept the ring, sold the house and forgave no one.', 'As far as curses go, this one had good hair.', 'He could have my hand, but he would never have the map.',
   'He smiled; I reached for the salt.', 'After the funeral, everyone danced.', 'He said nothing, which told me everything.', 'No, my lord, I will not marry you before breakfast.', 'My darling, my enemy, my only friend, come home.', 'The key was under the mat, the knife was under the bed, and I was under no illusions.', 'He smelled of cedar and gunpowder, and I had always been weak for cedar.', '“If I kiss you now,” he said, “we lose the war.”']
 
-test('S14 a row does not run past a comma to end a word or two later', async () => {
+test('a row does not run past a comma to end a word or two later', async () => {
   const cards = await page.evaluate(([looks, sizes, lines]) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => sizes.flatMap(([format, size]) => ([0, 1, 2] as const).flatMap((lettering) => lines.flatMap((say) => lab.rows({ look, format, size, lettering, text: 'own', say }).filter((c) => c.rows.length).map((c) => ({ rows: c.rows, tripped: c.tripped, name: `${look} ${format} ${size} ${lettering}: ${c.rows.join(' / ')}` }))))))
@@ -341,7 +341,7 @@ test('S14 a row does not run past a comma to end a word or two later', async () 
 const HYPHENS = ['The last time I saw Elias Thornbury-Vane, he was on fire.', 'Nobody says no to Anna-Lise Hartwell twice.', 'I married Lord Ashcombe-Reyes for his library.', 'It was a well-mannered murder.', 'Everyone feared my mother-in-law, even the wolves.', 'I should have run - instead, I asked his name.',
   'I should have run – instead, I asked his name.', 'I should have run--instead, I asked his name.', 'He was a well-to-do, good-for-nothing, happy-go-lucky thief.', '“W-w-wait,” she said.', 'The war of 1914–18 took his left hand and his good-looking brother.', 'I waited . . . and nobody came to the half-open door.', '“—and then he left,” she said. “Half-naked.”']
 
-test('S14 no row ends inside a word with a hyphen, and none begins with a dash on its own', async () => {
+test('no row ends inside a word with a hyphen, and none begins with a dash on its own', async () => {
   const cards = await page.evaluate(([looks, sizes, lines]) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => sizes.flatMap(([format, size]) => ([0, 1, 2] as const).flatMap((lettering) => lines.flatMap((say) => lab.rows({ look, format, size, lettering, text: 'own', say }).filter((c) => c.rows.length).map((c) => ({ rows: c.rows, cut: c.cut, name: `${look} ${format} ${size} ${lettering}: ${c.rows.join(' / ')} ${Math.round(c.size)}` }))))))
@@ -353,7 +353,7 @@ test('S14 no row ends inside a word with a hyphen, and none begins with a dash o
   }
 })
 
-test('S14 a row does not part a number from its noun, or begin with the last word or two before a pause', async () => {
+test('a row does not part a number from its noun, or begin with the last word or two before a pause', async () => {
   const lines = ['“Put down the crown, Isolde, or put it on, but I will not stand in this freezing chapel one more minute while you make up your mind.”', 'It took her nine years to forget his name and one phone call to remember it.', 'Some doors stay shut because someone is holding them.', 'They were certain that winter: the snow, the wolves and the man at the door would all want feeding.',
     'She thought of every door she had closed behind her, every town she had left before it could leave her, every careful, quiet year she had called a life, and she understood, standing in a kitchen that smelled of cardamom and rain, that she had never once been running toward anything until now, until him, until this small and stubborn and impossible island that had refused to let her go.']
   const cards = await page.evaluate(([looks, sizes, lines]) => {
@@ -366,7 +366,7 @@ test('S14 a row does not part a number from its noun, or begin with the last wor
   }
 })
 
-test('S20 one turn does not make a whole conversation small', async () => {
+test('one turn does not make a whole conversation small', async () => {
   const r = await page.evaluate(([looks, talks]) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => ([['video', 'story'], ['carousel', 'feed'], ['carousel', 'story']] as const).flatMap(([format, size]) => talks.map((turns) => {
@@ -390,7 +390,7 @@ const LONG_TURNS = [
   ['“Marry me.”', '“No.”', '“Ask me again when you are sober, when my father is dead, and when the house is not on fire, and I will think about thinking about it, which is more than I have ever promised any man in this county or the next.”'],
 ]
 
-test('S20 a long turn takes more rows or a second card, and the conversation stays large', async () => {
+test('a long turn takes more rows or a second card, and the conversation stays large', async () => {
   const r = await page.evaluate(([looks, talks]) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => ([['video', 'story'], ['carousel', 'feed'], ['carousel', 'story']] as const).flatMap(([format, size]) => talks.map((turns) => {
@@ -406,7 +406,7 @@ test('S20 a long turn takes more rows or a second card, and the conversation sta
   }
 })
 
-test('S20 a word that can’t be large does not make the other turns small, and a name with a hyphen stays whole in a conversation', async () => {
+test('a word that can’t be large does not make the other turns small, and a name with a hyphen stays whole in a conversation', async () => {
   const r = await page.evaluate((looks) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => [['“Incomprehensibilities.”', '“Yes.”'], ['“Who?”', '“Lord Ashcombe-Reyes, and the whole Thornbury-Vane household.”']].map((turns) => {
@@ -433,7 +433,7 @@ const NUMBERS = ['He laughed, and he had the kind of smile that made a person fo
 const WHOLE = ['four hundred', 'twenty thousand', 'forty five', 'Ninety nine', 'fifty thousand', 'ten o’clock', 'six hundred', 'one hundred and twelve', 'half past nine', 'one hundred and four', 'Six feet two', '5:58 a.m.', 'quarter to midnight', 'six foot four', 'two and a half', 'seven thirty', 'nine thirty', 'ten past three', 'twenty past four', 'nineteen forty five', 'a thousand and one', 'June 21', 'twenty-first of June', 'twenty-first of September', 'twelfth of March', '3rd of May', 'third of May', 'Friday the thirteenth', 'summer of 1893', 'New Year’s Eve', 'first of January', '3 May 1911', 'fifth of the month']
 const LONG_DATES = ['twenty-first of June', 'twenty-first of September', 'fifth of the month']
 
-test('S14 no row and no card ends inside a number written out', async () => {
+test('no row and no card ends inside a number written out', async () => {
   const cards = await page.evaluate(([looks, sizes, lines]) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => sizes.flatMap(([format, size]) => ([0, 1, 2] as const).flatMap((lettering) => lines.map((say) => {
@@ -458,7 +458,7 @@ test('S14 no row and no card ends inside a number written out', async () => {
   expect([...found].sort()).toEqual([...WHOLE].sort())
 })
 
-test('S14 a short line with a date or an amount is set nearly as large as one without', async () => {
+test('a short line with a date or an amount is set nearly as large as one without', async () => {
   const pairs = [
     ['On the twenty-first of June the letter had said: come before the roof does.', 'On the narrow kitchen table the letter had said: come before the roof does.'],
     ['We were married on the twenty-first of September in the rain.', 'We were married in the garden behind the church in the rain.'],
@@ -476,7 +476,7 @@ test('S14 a short line with a date or an amount is set nearly as large as one wi
   expect(sizes.filter((s) => s.part < 0.7)).toEqual([])
 })
 
-test('S14 no line up to 20 words has a row of one or two short words beside one twice as wide, when they fit in one row', async () => {
+test('no line up to 20 words has a row of one or two short words beside one twice as wide, when they fit in one row', async () => {
   const lines = ['She had twenty thousand dollars in a bank she did not trust, and a husband she did.', '“You are the only harbor I ever wanted,”', 'He was six feet two and had never once in his life known what to do with his hands.', ...MODERN, ...NUMBERS].filter((l) => l.split(' ').length <= 20)
   const cards = await page.evaluate(([looks, sizes, lines]) => {
     const lab = (window as unknown as W).lab
@@ -489,7 +489,7 @@ test('S14 no line up to 20 words has a row of one or two short words beside one 
   expect(cards.filter((c) => c.thin).map((c) => c.name)).toEqual([])
 })
 
-test('S18 S22 S29 a book with a cover and no title ends on the cover alone, and "Untitled book" is in no file, in any look', async () => {
+test('a book with a cover and no title ends on the cover alone, and "Untitled book" is in no file, in any look', async () => {
   const r = await page.evaluate((looks) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => ([['video', 'story'], ['carousel', 'feed'], ['carousel', 'story'], ['graphic', 'feed']] as const).flatMap(([format, size]) => (['line', 'seriesOrder', 'seriesLines'] as const).filter((k) => k === 'line' || format !== 'graphic').flatMap((kind) => [false, true].flatMap((noCover) => (['titleless', 'nameless'] as const).map((untitled) => {
@@ -513,7 +513,7 @@ test('S18 S22 S29 a book with a cover and no title ends on the cover alone, and 
   }
 })
 
-test('S14 at least 40 px stay free between the words, with their line, and the title or the credit', async () => {
+test('at least 40 px stay free between the words, with their line, and the title or the credit', async () => {
   test.setTimeout(400_000)
   let low = 999
   for (const look of LOOKS) {
@@ -528,7 +528,7 @@ test('S14 at least 40 px stay free between the words, with their line, and the t
   console.log(`      the least room under the words is ${low} px`)
 })
 
-test('S14 a row does not end on a small word that belongs to the next one', async () => {
+test('a row does not end on a small word that belongs to the next one', async () => {
   // Two hard lines in every lettering, and the ten above in all but the largest.
   const cards = await page.evaluate(([looks, sizes, two]) => {
     const lab = (window as unknown as W).lab
@@ -537,7 +537,7 @@ test('S14 a row does not end on a small word that belongs to the next one', asyn
   for (const { rows, name } of cards) for (const r of rows.slice(0, -1)) expect(r, name).not.toMatch(/(?:^| |“)(?:a|an|the|of|at|to|in|on|for|with)$/i)
 })
 
-test('S34 turning the credit off takes it away and changes nothing else, in every look, size and place', async () => {
+test('turning the credit off takes it away and changes nothing else, in every look, size and place', async () => {
   test.setTimeout(600_000)
   let n = 0
   for (const look of LOOKS) {
@@ -563,7 +563,7 @@ test('S34 turning the credit off takes it away and changes nothing else, in ever
   console.log(`      ${n} pieces compared with and without the credit`)
 })
 
-test('S26 a post the app varies never leaves most of the picture empty on one side, and a place the author chose is kept', async () => {
+test('a post the app varies never leaves most of the picture empty on one side, and a place the author chose is kept', async () => {
   const r = await page.evaluate((looks) => {
     const lab = (window as unknown as W).lab
     const bad: string[] = []
@@ -590,7 +590,7 @@ test('S26 a post the app varies never leaves most of the picture empty on one si
   expect(r.low).toBeGreaterThan(0.7)
 })
 
-test('S14 a long title and pen name stay big enough to read on a phone', async () => {
+test('a long title and pen name stay big enough to read on a phone', async () => {
   const r = await page.evaluate((looks) => looks.flatMap((look) => (['feed', 'square', 'story', 'wide'] as const).flatMap((size) => [true, false].map((long) => {
     const lab = (window as unknown as W).lab
     return { name: `${look} ${size} long ${long}`, shape: size, long, ...lab.rows({ look, format: 'graphic', size, text: 'w26', long, credit: true })[0]!.foot! }
@@ -611,7 +611,7 @@ const NAMES = [
   { title: 'What the Lighthouse Keeper’s Daughter Knew About the Winter of 1893 and Never Told Anybody, Not Even the Priest, Until the Night the Harbor Froze and the Ships Came Home Without Their Crews', pen: 'Marguerite Featherstonehaugh', series: 'The Drowned Coast' },
 ]
 
-test('S14 S18 S22 S29 names of any length are drawn large enough to read, inside the picture, and never over each other or a cover', async () => {
+test('names of any length are drawn large enough to read, inside the picture, and never over each other or a cover', async () => {
   const cards = await page.evaluate(([looks, names]) => {
     const lab = (window as unknown as W).lab
     const kinds = [['graphic', 'feed'], ['graphic', 'square'], ['graphic', 'story'], ['graphic', 'wide'], ['video', 'story'], ['carousel', 'feed'], ['carousel', 'story']] as const
@@ -638,7 +638,7 @@ test('S14 S18 S22 S29 names of any length are drawn large enough to read, inside
   expect(bad.slice(0, 20), `${bad.length} faults`).toEqual([])
 })
 
-test('S26 the three versions of a look differ at a glance, with and without a cover color', async () => {
+test('the three versions of a look differ at a glance, with and without a cover color', async () => {
   const r = await page.evaluate((looks) => {
     const lab = (window as unknown as W).lab
     return looks.flatMap((look) => [undefined, null, '#b8323f', '#1f6f78', '#808080'].flatMap((accent) => ([[0, 1], [0, 2], [1, 2]] as const).map(([a, b]) => {
@@ -650,7 +650,7 @@ test('S26 the three versions of a look differ at a glance, with and without a co
   for (const x of r) { expect(x.same).toBe(0); expect(x.far, x.name).toBeGreaterThan(14) }
 })
 
-test('S23 the same piece draws the same picture every time', async () => {
+test('the same piece draws the same picture every time', async () => {
   // Porch Light once drew lots inside a sort, and one picture in nine lit other windows.
   for (const look of LOOKS) {
     const n = await page.evaluate(async (look) => {
@@ -662,21 +662,21 @@ test('S23 the same piece draws the same picture every time', async () => {
   }
 })
 
-test('S18 the very first frame already shows words', async () => {
+test('the very first frame already shows words', async () => {
   for (const look of LOOKS) {
     const r = await page.evaluate((l) => (window as unknown as W).lab.letters({ look: l, text: 'w26' }, 0), look)
     expect(r.count, look).toBeGreaterThan(400)
   }
 })
 
-test('S38 no video flashes', async () => {
+test('no video flashes', async () => {
   for (const look of LOOKS) {
     const n = await page.evaluate((l) => (window as unknown as W).lab.flash({ look: l, text: 'w26' }), look)
     expect(n, look).toBeLessThanOrEqual(3)
   }
 })
 
-test('S24 a carousel of six takes under 3 seconds, and memory stays flat over 12 videos', async () => {
+test('a carousel of six takes under 3 seconds, and memory stays flat over 12 videos', async () => {
   test.setTimeout(400_000)
   const slides = await page.evaluate(async () => { const t = performance.now(); const n = await (window as unknown as W).lab.slides(); return { n, ms: performance.now() - t } })
   console.log(`      ${slides.n} slides in ${(slides.ms / 1000).toFixed(1)} s`)
@@ -693,7 +693,7 @@ test('S24 a carousel of six takes under 3 seconds, and memory stays flat over 12
   expect(seen[11]! - seen[1]!).toBeLessThan(30)
 })
 
-test('S18 S23 S24 the finished file matches the preview at five moments, in every look', async () => {
+test('the finished file matches the preview at five moments, in every look', async () => {
   test.setTimeout(400_000)
   for (const look of LOOKS) {
     const far = await page.evaluate((l) => (window as unknown as W).lab.compare({ look: l, text: 'w4' }), look)

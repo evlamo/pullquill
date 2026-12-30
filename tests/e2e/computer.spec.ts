@@ -11,7 +11,7 @@ const lines = (page: Page, n: number) => expect(page.getByRole('heading', { name
 const step = (page: Page, name: string) => page.locator('.steps').getByRole('link', { name, exact: true }).click()
 const lastLabel = (page: Page) => expect(preview(page))
 
-test('S4 S5 every kind of file opens, and bad ones are refused in plain words', async ({ page }) => {
+test('every kind of file opens, and bad ones are refused in plain words', async ({ page }) => {
   await openFile(page, 'salt.epub', epub(), 'application/epub+zip')
   await page.waitForURL('**/lines')
   await expect(page.locator('.page')).toContainText('He knew.')
@@ -51,7 +51,7 @@ test('S4 S5 every kind of file opens, and bad ones are refused in plain words', 
   await sound(page, 'shelf with an error')
 })
 
-test('S5 a 200,000 word novel opens in under five seconds and scrolls', async ({ page }) => {
+test('a 200,000 word novel opens in under five seconds and scrolls', async ({ page }) => {
   const heights = readFileSync('tests/fixtures/wuthering-heights.txt', 'utf8')
   const text = `${novel}\n\n${heights}`.split(/\s+/).length > 200_000 ? `${novel}\n\n${heights}` : novel
   await page.goto('#/shelf')
@@ -72,7 +72,7 @@ test('S5 a 200,000 word novel opens in under five seconds and scrolls', async ({
   expect(slow).toBeLessThan(250)
 })
 
-test('S6 S9 S10 pasted and retyped lines say exactly what they are', async ({ page }) => {
+test('pasted and retyped lines say exactly what they are', async ({ page }) => {
   await openFile(page, 'jane.txt', strToU8(novel), 'text/plain')
   await page.waitForURL('**/lines')
   await page.getByRole('button', { name: 'Paste lines' }).click()
@@ -96,7 +96,7 @@ test('S6 S9 S10 pasted and retyped lines say exactly what they are', async ({ pa
   await expect(rows.filter({ hasText: 'I am no bird, and' })).toContainText('Your wording.')
 })
 
-test('S6 lines work with no book, and become exact when the book is added', async ({ page }) => {
+test('lines work with no book, and become exact when the book is added', async ({ page }) => {
   await page.goto('#/shelf')
   await page.getByRole('button', { name: 'Paste text' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('"Watch me," she said\n\nNobody wrote this one')
@@ -121,7 +121,7 @@ test('the build writes no font the browser throws away', async ({ page }) => {
   expect(bad.bad).toEqual([])
 })
 
-test('S8 a mark that ends on a word leaves off the comma or semicolon after it, unless the drag covers it', async ({ page }) => {
+test('a mark that ends on a word leaves off the comma or semicolon after it, unless the drag covers it', async ({ page }) => {
   await openFile(page, 'souls.txt', strToU8('Chapter IX\n\nWhatever our souls are made of, his and mine are the same; and Linton’s is as different as a moonbeam from lightning.\n\nShe said nothing more that night.'), 'text/plain')
   await page.waitForURL('**/lines')
   await mark(page, 'Whatever our souls are made of, his and mine are the same')
@@ -135,7 +135,7 @@ test('S8 a mark that ends on a word leaves off the comma or semicolon after it, 
   await expect(list).toContainText('are the same;')
 })
 
-test('S39 a backup is named after the day on the author’s own clock', async ({ browser }) => {
+test('a backup is named after the day on the author’s own clock', async ({ browser }) => {
   // It is still the 23rd in Chicago when the day has already changed in London.
   const context = await browser.newContext({ baseURL: APP, timezoneId: 'America/Chicago' })
   const page = await context.newPage()
@@ -146,7 +146,7 @@ test('S39 a backup is named after the day on the author’s own clock', async ({
   await context.close()
 })
 
-test('S8 marking works with the keyboard alone', async ({ page }) => {
+test('marking works with the keyboard alone', async ({ page }) => {
   await openChapter(page)
   await page.locator('.page').focus()
   await page.keyboard.press('ArrowDown')
@@ -161,7 +161,7 @@ test('S8 marking works with the keyboard alone', async ({ page }) => {
   await lines(page, 0)
 })
 
-test('S11 S12 S13 late lines are flagged, ideas are only ideas, moods have words', async ({ page }) => {
+test('late lines are flagged, ideas are only ideas, moods have words', async ({ page }) => {
   await openFile(page, 'jane.txt', strToU8(novel), 'text/plain')
   await page.waitForURL('**/lines')
   await page.getByRole('button', { name: 'Paste lines' }).click()
@@ -195,7 +195,7 @@ test('S11 S12 S13 late lines are flagged, ideas are only ideas, moods have words
   await lines(page, 3)
 })
 
-test('S15 S17 covers are kept whole and give colors, and settings change the preview', async ({ page }) => {
+test('covers are kept whole and give colors, and settings change the preview', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await step(page, 'Look')
@@ -242,7 +242,7 @@ test('S15 S17 covers are kept whole and give colors, and settings change the pre
   await sound(page, 'look, dark')
 })
 
-test('S16 S29 S34 S35 a series shares its look, and has its own pieces', async ({ page }) => {
+test('a series shares its look, and has its own pieces', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await lines(page, 1)
@@ -308,7 +308,7 @@ test('a series of nine books shows every one of them, in order, on its last card
   await sound(page, 'nine books')
 })
 
-test('S9 the comparison shows only the spaces that are in the text, and names whose words are whose', async ({ page }) => {
+test('the comparison shows only the spaces that are in the text, and names whose words are whose', async ({ page }) => {
   await openFile(page, 'marks.txt', strToU8('Chapter One\n\nIt cost 1,200 pounds and a well-known name.\n\nShe can’t forgive him, and he knows it.'), 'text/plain')
   await page.waitForURL('**/lines')
   await page.getByRole('button', { name: 'Paste lines' }).click()
@@ -321,7 +321,7 @@ test('S9 the comparison shows only the spaces that are in the text, and names wh
   expect(await page.locator('.diff').last().locator('del, ins').evaluateAll((all) => all.map((m) => m.lastChild!.textContent))).toEqual(['can', 'can’t'])
 })
 
-test('S9 pasted lines never say Exact for half a word, and a line in several places can move to the next', async ({ page }) => {
+test('pasted lines never say Exact for half a word, and a line in several places can move to the next', async ({ page }) => {
   await openFile(page, 'places.txt', strToU8('CHAPTER ONE\n\n“I love you.”\n\nShe can’t forgive him. She won’t stay. I don’t know why.\n\nCHAPTER TWO\n\n“I love you.”\n\nCHAPTER THREE\n\nIt rained.\n\nCHAPTER FOUR\n\n“I love you.” That was the last of it.'), 'text/plain')
   await page.waitForURL('**/lines')
   const paste = async (t: string) => { await page.getByRole('button', { name: 'Paste lines' }).click(); await page.getByRole('dialog').getByRole('textbox').fill(t); await page.getByRole('button', { name: 'Find them in my book' }).click() }
@@ -358,7 +358,7 @@ test('S9 pasted lines never say Exact for half a word, and a line in several pla
   await expect(page.getByText('Late in the book. Could it spoil anything?')).toHaveCount(0)
 })
 
-test('S24 the note about a saved file covers nothing, then shrinks to one line', async ({ page }) => {
+test('the note about a saved file covers nothing, then shrinks to one line', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await lines(page, 1)
@@ -395,7 +395,7 @@ test('S24 the note about a saved file covers nothing, then shrinks to one line',
   await expect(note).toHaveCount(0)
 })
 
-test('S26 the set uses every marked line, varies its posts, names conversations, and says what is left out', async ({ page }) => {
+test('the set uses every marked line, varies its posts, names conversations, and says what is left out', async ({ page }) => {
   test.setTimeout(240_000)
   await openChapter(page)
   await mark(page, 'The lamp came on by itself at midnight')
@@ -446,7 +446,7 @@ test('S26 the set uses every marked line, varies its posts, names conversations,
 /** Laptops, large screens, tablets both ways up, and phones: common sizes and two wide low ones. */
 const WINDOWS = [[1280, 800], [1366, 768], [1440, 900], [1536, 864], [1680, 1050], [1920, 1080], [1920, 970], [2560, 1440], [2200, 1200], [1024, 768], [1024, 1366], [820, 1180], [834, 1112], [768, 1024], [744, 1133], [912, 1368], [600, 960], [430, 932], [390, 844], [320, 640], [1280, 500], [844, 390], [667, 375]] as const
 
-test('S23 every preview and picture keeps the shape of its file, at every window size', async ({ page }) => {
+test('every preview and picture keeps the shape of its file, at every window size', async ({ page }) => {
   test.setTimeout(300_000)
   await page.goto('#/')
   const bad: string[] = []
@@ -494,7 +494,7 @@ test('S23 every preview and picture keeps the shape of its file, at every window
   expect(bad).toEqual([])
 })
 
-test('S37 a word of 80 letters wraps in its column', async ({ page }) => {
+test('a word of 80 letters wraps in its column', async ({ page }) => {
   const long = `N${'o'.repeat(78)}!`
   await openFile(page, 'long.txt', strToU8(`Chapter One\n\n“${long}”\n\nThe lamp came on.`), 'text/plain')
   await page.waitForURL('**/lines')
@@ -509,7 +509,7 @@ test('S37 a word of 80 letters wraps in its column', async ({ page }) => {
   for (const s of ['Set', 'Look', 'Lines']) { await step(page, s); await sound(page, `long word, ${s}`) }
 })
 
-test('S20 S21 S22 conversations, tropes, carousels and all four graphic sizes', async ({ page }) => {
+test('conversations, tropes, carousels and all four graphic sizes', async ({ page }) => {
   await openChapter(page)
   await mark(page, '“You left without a word,” he said.')
   await lines(page, 1)
@@ -545,7 +545,7 @@ test('S20 S21 S22 conversations, tropes, carousels and all four graphic sizes', 
   }
 })
 
-test('S24 cancel stops the work, and one that fails can be tried again', async ({ page }) => {
+test('cancel stops the work, and one that fails can be tried again', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await page.getByRole('button', { name: 'Download video' }).click()
@@ -565,7 +565,7 @@ test('S24 cancel stops the work, and one that fails can be tried again', async (
   await download(page, 'Try that one again')
 })
 
-test('S24 deleting a book stops its files and says so, alone or as a set, and Undo leaves nothing stuck', async ({ page }) => {
+test('deleting a book stops its files and says so, alone or as a set, and Undo leaves nothing stuck', async ({ page }) => {
   test.setTimeout(240_000)
   const files: string[] = []
   page.on('download', (d) => files.push(d.suggestedFilename()))
@@ -604,7 +604,7 @@ test('S24 deleting a book stops its files and says so, alone or as a set, and Un
   expect(files).toEqual([])
 })
 
-test('S24 a file that is made but can’t be saved says so and can be tried again, and two quick presses save one file', async ({ page }) => {
+test('a file that is made but can’t be saved says so and can be tried again, and two quick presses save one file', async ({ page }) => {
   const files: string[] = []
   page.on('download', (d) => files.push(d.suggestedFilename()))
   await openChapter(page)
@@ -634,7 +634,7 @@ test('S24 a file that is made but can’t be saved says so and can be tried agai
   await expect(page.getByRole('heading', { name: '2 posts' })).toBeVisible()
 })
 
-test('S26 a double click on a button that adds, saves or removes does it once', async ({ page }) => {
+test('a double click on a button that adds, saves or removes does it once', async ({ page }) => {
   test.setTimeout(240_000)
   const files: string[] = []
   page.on('download', (d) => files.push(d.suggestedFilename()))
@@ -673,7 +673,7 @@ test('S26 a double click on a button that adds, saves or removes does it once', 
   await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(1)
 })
 
-test('S24 S26 a set of 12 is made while the page stays usable, and memory stays flat', async ({ page }) => {
+test('a set of 12 is made while the page stays usable, and memory stays flat', async ({ page }) => {
   test.setTimeout(400_000)
   await openChapter(page)
   for (const [n, l] of ['The lighthouse had been dark for eleven years', '“Watch me,” she said, and she turned the key.', LINE, 'The lamp came on by itself at midnight'].entries()) { await mark(page, l); await lines(page, n + 1) }
@@ -704,7 +704,7 @@ test('S24 S26 a set of 12 is made while the page stays usable, and memory stays 
   expect(after - before).toBeLessThan(60)
 })
 
-test('S25 a browser with only WebM says so, and one with no video still makes pictures', async ({ browser }) => {
+test('a browser with only WebM says so, and one with no video still makes pictures', async ({ browser }) => {
   for (const kind of ['webm', 'none'] as const) {
     const ctx = await browser.newContext({ baseURL: APP, viewport: { width: 1280, height: 800 } })
     const page = await ctx.newPage()
@@ -737,7 +737,7 @@ test('S25 a browser with only WebM says so, and one with no video still makes pi
   }
 })
 
-test('S30 nothing is sent, and it all works with the internet off', async ({ page, context }) => {
+test('nothing is sent, and it all works with the internet off', async ({ page, context }) => {
   const asked: string[] = []
   context.on('request', (r) => { const u = new URL(r.url()); if (u.protocol.startsWith('http')) asked.push(`${r.method()} ${u.origin === new URL(APP).origin ? '' : u.origin}${u.pathname}${r.postData() ? ' BODY' : ''}`) })
   await page.goto('#/')
@@ -765,7 +765,7 @@ test('S30 nothing is sent, and it all works with the internet off', async ({ pag
   await context.setOffline(false)
 })
 
-test('S30 the page itself forbids every address but its own', async ({ page }) => {
+test('the page itself forbids every address but its own', async ({ page }) => {
   await page.goto('#/')
   const rules = await page.locator('meta[http-equiv=Content-Security-Policy]').getAttribute('content')
   expect(rules).toContain("default-src 'none'")
@@ -779,7 +779,7 @@ test('S30 the page itself forbids every address but its own', async ({ page }) =
   expect(refused).toBe('connect-src')
 })
 
-test('S34 the credit is off, and one switch in Settings adds it to what is made', async ({ page }) => {
+test('the credit is off, and one switch in Settings adds it to what is made', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await lines(page, 1)
@@ -799,7 +799,7 @@ test('S34 the credit is off, and one switch in Settings adds it to what is made'
   expect(Buffer.from(signed).equals(Buffer.from(plain))).toBe(false)
 })
 
-test('S32 when the browser refuses to save, the app says so and offers a backup', async ({ page }) => {
+test('when the browser refuses to save, the app says so and offers a backup', async ({ page }) => {
   await openChapter(page)
   await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError') } })
   await mark(page, LINE)
@@ -809,7 +809,7 @@ test('S32 when the browser refuses to save, the app says so and offers a backup'
   expect(strFromU8(z['backup.json']!)).toContain('every word I had')
 })
 
-test('S36 a new edition keeps the book and lists the lines that changed', async ({ page }) => {
+test('a new edition keeps the book and lists the lines that changed', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await lines(page, 1)
@@ -824,7 +824,7 @@ test('S36 a new edition keeps the book and lists the lines that changed', async 
   await expect(page.locator('.line-list > li').filter({ hasText: 'I left you' })).toContainText('Changed in the new edition.')
 })
 
-test('S36 S26 after a new edition the set shows the old words, and says before the download what is left out and why', async ({ page }) => {
+test('after a new edition the set shows the old words, and says before the download what is left out and why', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await lines(page, 1)
@@ -856,7 +856,7 @@ test('S36 S26 after a new edition the set shows the old words, and says before t
   expect((await report.innerText()).match(/I left you/g)).toHaveLength(1)
 })
 
-test('S7 Undo on a note brings back what it names, and the note goes when something else changes', async ({ page }) => {
+test('Undo on a note brings back what it names, and the note goes when something else changes', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await lines(page, 1)
@@ -871,7 +871,7 @@ test('S7 Undo on a note brings back what it names, and the note goes when someth
   await expect(page.locator('.line-list > li')).toContainText('The lamp came on')
 })
 
-test('S10 a line in capitals says so wherever its status is shown, retyped or not', async ({ page }) => {
+test('a line in capitals says so wherever its status is shown, retyped or not', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   const says = async (status: string) => {
@@ -892,7 +892,7 @@ test('S10 a line in capitals says so wherever its status is shown, retyped or no
   await says('Your wording\\.')
 })
 
-test('S22 a carousel of one slide is not offered, and the author is told what to do instead', async ({ page }) => {
+test('a carousel of one slide is not offered, and the author is told what to do instead', async ({ page }) => {
   await openFile(page, 'plain.txt', strToU8(`Chapter One\n\n${CHAPTER.join('\n\n')}`), 'text/plain')
   await page.waitForURL('**/lines')
   await mark(page, '“Watch me,” she said')
@@ -908,7 +908,7 @@ test('S22 a carousel of one slide is not offered, and the author is told what to
   await expect(page.getByRole('button', { name: 'Download slides' })).toBeVisible()
 })
 
-test('S38 reduced motion starts paused, the keyboard focus shows, and 200% zoom fits', async ({ page, browser }) => {
+test('reduced motion starts paused, the keyboard focus shows, and 200% zoom fits', async ({ page, browser }) => {
   const calm = await browser.newContext({ baseURL: APP, reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } })
   const p = await calm.newPage()
   await p.goto('#/')
@@ -989,7 +989,7 @@ test('two tabs, a long title, 200 lines and closing in the middle', async ({ pag
   await expect(again.locator('.book-row')).toHaveCount(1)
 })
 
-test('S6 pasted highlights lose the name after them, and the app says what it left off', async ({ page }) => {
+test('pasted highlights lose the name after them, and the app says what it left off', async ({ page }) => {
   await openChapter(page)
   await page.getByRole('button', { name: 'Paste lines' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill(`${LINE} ― Orla Finch, The Keeper’s Light\n\n1. “Watch me,” she said (The Keeper’s Light, p. 12)`)
@@ -1005,7 +1005,7 @@ test('S6 pasted highlights lose the name after them, and the app says what it le
   for (const row of await page.locator('.line-list > li').all()) { await expect(row).toContainText('Exact. Chapter One.'); await expect(row).not.toContainText('Finch') }
 })
 
-test('S6 a credit after two hyphens, and the sign mail puts before a quote, come off', async ({ page }) => {
+test('a credit after two hyphens, and the sign mail puts before a quote, come off', async ({ page }) => {
   await openChapter(page)
   await page.getByRole('button', { name: 'Paste lines' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill(`"I left you every word I had. You never opened the letter." -- Orla Finch (The Keeper’s Light) ❤️\n\n> “Watch me,” she said`)
@@ -1017,7 +1017,7 @@ test('S6 a credit after two hyphens, and the sign mail puts before a quote, come
   for (const row of await page.locator('.line-list > li').all()) await expect(row).toContainText('Exact. Chapter One.')
 })
 
-test('S13 S14 S22 a letter the look lacks changes its own word and is named everywhere, no mood shows no box, and a thin carousel says so', async ({ page }) => {
+test('a letter the look lacks changes its own word and is named everywhere, no mood shows no box, and a thin carousel says so', async ({ page }) => {
   await openChapter(page)
   await page.getByRole('button', { name: 'Paste lines' }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('Łukasz stayed.')
@@ -1047,7 +1047,7 @@ test('S13 S14 S22 a letter the look lacks changes its own word and is named ever
   await expect(page.locator('.run .tab')).toHaveCount(0)
 })
 
-test('S9 Retype with the same words keeps the place and the late flag', async ({ page }) => {
+test('Retype with the same words keeps the place and the late flag', async ({ page }) => {
   await openFile(page, 'places.txt', strToU8('CHAPTER ONE\n\n“I love you.”\n\nIt rained.\n\nCHAPTER TWO\n\nIt rained again, all through the night and most of the day after it.\n\nCHAPTER THREE\n\nThen it stopped.\n\nCHAPTER FOUR\n\n“I love you.” That was the last of it.'), 'text/plain')
   await page.waitForURL('**/lines')
   await page.getByRole('button', { name: 'Paste lines' }).click()
@@ -1067,7 +1067,7 @@ test('S9 Retype with the same words keeps the place and the late flag', async ({
   await there()
 })
 
-test('S38 at 200% zoom the book can be read and marked, and a video made', async ({ page }) => {
+test('at 200% zoom the book can be read and marked, and a video made', async ({ page }) => {
   test.setTimeout(300_000)
   // 1280 x 800 at 200% is 640 x 400. The others are common laptops at 150% and 200%.
   for (const [width, height] of [[640, 400], [853, 533], [683, 325], [1280, 420]] as const) {
@@ -1117,7 +1117,7 @@ test('S38 at 200% zoom the book can be read and marked, and a video made', async
   }
 })
 
-test('S38 zooming in while the list is open gives the room to the book', async ({ page }) => {
+test('zooming in while the list is open gives the room to the book', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await expect(page.locator('.drawer')).toHaveClass(/open/)
@@ -1126,7 +1126,7 @@ test('S38 zooming in while the list is open gives the room to the book', async (
   expect((await page.locator('.reader').boundingBox())!.height).toBeGreaterThanOrEqual(160)
 })
 
-test('S21 the preview stays in sight while tropes are chosen', async ({ page }) => {
+test('the preview stays in sight while tropes are chosen', async ({ page }) => {
   await openChapter(page)
   await step(page, 'Pieces')
   await page.getByRole('radio', { name: 'Tropes' }).check()
@@ -1140,7 +1140,7 @@ test('S21 the preview stays in sight while tropes are chosen', async ({ page }) 
   }
 })
 
-test('S29 a piece that ends on the title alone offers a cover, and takes it', async ({ page }) => {
+test('a piece that ends on the title alone offers a cover, and takes it', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await expect(page.getByRole('button', { name: 'Add your cover' })).toHaveCount(0)

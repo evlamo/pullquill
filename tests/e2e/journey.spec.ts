@@ -5,7 +5,7 @@ import { APP, bytesOf, download, expect, isPhone, mark, openChapter, preview, sm
 
 const LINE = '“I left you every word I had. You never opened the letter.”'
 
-test('S1 the first screen says what it does, with a playing video and one main button', async ({ page }) => {
+test('the first screen says what it does, with a playing video and one main button', async ({ page }) => {
   await page.goto('#/')
   await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 })
   await expect(page.getByText(/^Mark a line in your novel\..*No AI/)).toBeInViewport({ ratio: 1 })
@@ -15,7 +15,7 @@ test('S1 the first screen says what it does, with a playing video and one main b
   await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.3)
 })
 
-test('S1 the front page shows a whole set, every picture in its own shape', async ({ page }) => {
+test('the front page shows a whole set, every picture in its own shape', async ({ page }) => {
   await page.goto('#/')
   const posts = page.getByRole('list', { name: 'Twelve posts made from five lines of Jane Eyre' })
   await posts.scrollIntoViewIfNeeded()
@@ -29,7 +29,7 @@ test('S1 the front page shows a whole set, every picture in its own shape', asyn
   expect(rows).toBe(2)
 })
 
-test('S2 the sample opens with three lines and a playing video, and downloads in one click', async ({ page }) => {
+test('the sample opens with three lines and a playing video, and downloads in one click', async ({ page }) => {
   await page.goto('#/')
   await page.getByRole('button', { name: 'Try it with Jane Eyre' }).click()
   await expect(page.getByRole('heading', { name: '3 lines' })).toBeVisible()
@@ -43,7 +43,7 @@ test('S2 the sample opens with three lines and a playing video, and downloads in
   expect(seen.s).toBeGreaterThan(8)
 })
 
-test('S3 a Word chapter becomes a video in under two minutes', async ({ page }) => {
+test('a Word chapter becomes a video in under two minutes', async ({ page }) => {
   await page.goto('#/')
   const t = Date.now()
   await openChapter(page)
@@ -60,7 +60,7 @@ test('S3 a Word chapter becomes a video in under two minutes', async ({ page }) 
   await expect(page.getByText(/Silent on purpose/)).toBeVisible()
 })
 
-test('S7 a marked line plays within half a second, and undo works', async ({ page }) => {
+test('a marked line plays within half a second, and undo works', async ({ page }) => {
   await openChapter(page)
   await mark(page, '“Watch me,” she said')
   await expect(preview(page)).toHaveAttribute('aria-label', /Watch me/)
@@ -85,7 +85,7 @@ test('S7 a marked line plays within half a second, and undo works', async ({ pag
   await expect(page.getByRole('heading', { name: '2 lines' })).toBeVisible()
 })
 
-test('S33 to S36 everything is free: no price, no lock, no account, on any screen or in any chapter', async ({ page }) => {
+test('everything is free: no price, no lock, no account, on any screen or in any chapter', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await expect(preview(page)).toHaveAttribute('aria-label', /I left you/)
@@ -103,7 +103,7 @@ test('S33 to S36 everything is free: no price, no lock, no account, on any scree
   }
 })
 
-test('S32 a backup from the time when the app was sold opens, with its cover and its set', async ({ page }) => {
+test('a backup from the time when the app was sold opens, with its cover and its set', async ({ page }) => {
   await page.goto('#/shelf')
   await page.getByLabel('Choose a backup').setInputFiles('tests/fixtures/old-paid-backup.zip')
   await expect(page.getByText('1 book restored.')).toBeVisible()
@@ -115,7 +115,7 @@ test('S32 a backup from the time when the app was sold opens, with its cover and
   await sound(page, 'a set from an old backup')
 })
 
-test('S19 breaks can be added, moved and removed, and the words never change', async ({ page }) => {
+test('breaks can be added, moved and removed, and the words never change', async ({ page }) => {
   await openChapter(page)
   await mark(page, 'The lamp came on by itself at midnight, and neither of them had touched it.')
   await expect(preview(page)).toHaveAttribute('aria-label', /The lamp came on/)
@@ -138,7 +138,7 @@ test('S19 breaks can be added, moved and removed, and the words never change', a
   expect(await words()).toBe(before)
 })
 
-test('S17 the author chooses the stressed words, by touch, mouse or keyboard', async ({ page }) => {
+test('the author chooses the stressed words, by touch, mouse or keyboard', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await expect(preview(page)).toHaveAttribute('aria-label', /I left you/)
@@ -175,7 +175,7 @@ test('S17 the author chooses the stressed words, by touch, mouse or keyboard', a
   await expect(page.getByRole('button', { name: 'Back to natural stress' })).toHaveCount(0)
 })
 
-test('S26 S27 the set fills, reorders, takes dates and has captions', async ({ page }) => {
+test('the set fills, reorders, takes dates and has captions', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await expect(page.getByRole('heading', { name: '1 line' })).toBeVisible()
@@ -203,7 +203,7 @@ test('S26 S27 the set fills, reorders, takes dates and has captions', async ({ p
   expect(new Set(Object.keys(zip).filter((n) => /^\d\d_/.test(n)).map((n) => n.slice(0, 2))).size).toBe(5)
 })
 
-test('S27 a set whose captions lack a place to read asks for one, once', async ({ page }) => {
+test('a set whose captions lack a place to read asks for one, once', async ({ page }) => {
   for (const answer of ['Add to every caption', 'Skip']) {
     await openChapter(page)
     await mark(page, LINE)
@@ -234,7 +234,7 @@ test('S27 a set whose captions lack a place to read asks for one, once', async (
   }
 })
 
-test('S32 work is there after a reload, a backup restores it, and delete everything empties it', async ({ page, browser }) => {
+test('work is there after a reload, a backup restores it, and delete everything empties it', async ({ page, browser }) => {
   await openChapter(page)
   await mark(page, LINE)
   await expect(page.getByRole('heading', { name: '1 line' })).toBeVisible()
@@ -272,7 +272,7 @@ test('S32 work is there after a reload, a backup restores it, and delete everyth
   expect(left).toEqual([])
 })
 
-test('S37 S38 every screen passes the accessibility check, with big enough controls', async ({ page }) => {
+test('every screen passes the accessibility check, with big enough controls', async ({ page }) => {
   for (const p of ['/', '/shelf', '/how', '/settings', '/nothing', '/book/none/lines']) {
     await visit(page, p)
     // One spelling all through the app: "color" and "license".
@@ -305,7 +305,7 @@ test('S37 S38 every screen passes the accessibility check, with big enough contr
 
 const step = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).filter({ visible: true }).click()
 
-test('S20 S21 S26 one idea is one post, however often its words are changed, and only a press puts it in the set', async ({ page }) => {
+test('one idea is one post, however often its words are changed, and only a press puts it in the set', async ({ page }) => {
   test.setTimeout(240_000)
   const posts = (n: number) => expect(page.locator('.run li')).toHaveCount(n)
   const hook = page.getByLabel('Opening hook, in your own words')

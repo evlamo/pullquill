@@ -15,7 +15,7 @@ const openNovel = async (page: Page) => {
 }
 const step = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).filter({ visible: true }).click()
 
-test('S28 a finished file opens the phone’s own share sheet', async ({ page }) => {
+test('a finished file opens the phone’s own share sheet', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { shared: string[] }
     w.shared = []
@@ -34,7 +34,7 @@ test('S28 a finished file opens the phone’s own share sheet', async ({ page })
   await expect(page.getByText(/Silent on purpose/)).toBeVisible()
 })
 
-test('S28 S24 when the share sheet fails or is closed, the file can still be saved, and so can a whole set', async ({ page }) => {
+test('when the share sheet fails or is closed, the file can still be saved, and so can a whole set', async ({ page }) => {
   test.setTimeout(240_000)
   await page.addInitScript(() => {
     const w = window as unknown as { how: string }
@@ -80,7 +80,7 @@ test('S28 S24 when the share sheet fails or is closed, the file can still be sav
   await tries(/^the-keepers-light_set\.zip$/)
 })
 
-test('S37 the page, the preview and the lines never cover each other', async ({ page }) => {
+test('the page, the preview and the lines never cover each other', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await expect(page.getByRole('heading', { name: '1 line' })).toBeVisible()
@@ -92,7 +92,7 @@ test('S37 the page, the preview and the lines never cover each other', async ({ 
   }
 })
 
-test('S37 the small preview and its corner are whole while the title form is open, on short phones too', async ({ page }) => {
+test('the small preview and its corner are whole while the title form is open, on short phones too', async ({ page }) => {
   await openFile(page, 'no-title.txt', strToU8(`Chapter One\n\n${CHAPTER.join('\n\n')}`), 'text/plain')
   await page.waitForURL('**/lines')
   await mark(page, LINE)
@@ -106,7 +106,7 @@ test('S37 the small preview and its corner are whole while the title form is ope
   }
 })
 
-test('S37 nothing on Lines covers anything else at any height, with the title form open and the note about a saved file at its fullest', async ({ page }) => {
+test('nothing on Lines covers anything else at any height, with the title form open and the note about a saved file at its fullest', async ({ page }) => {
   test.setTimeout(240_000)
   await openFile(page, 'no-title.txt', strToU8(`Chapter One\n\n${CHAPTER.join('\n\n')}`), 'text/plain')
   await page.waitForURL('**/lines')
@@ -157,7 +157,7 @@ test('S37 nothing on Lines covers anything else at any height, with the title fo
   expect(least).toBeGreaterThanOrEqual(150)
 })
 
-test('S37 the note about a saved file fits every phone, and only the name of the file is cut short', async ({ page }) => {
+test('the note about a saved file fits every phone, and only the name of the file is cut short', async ({ page }) => {
   test.setTimeout(240_000)
   await openFile(page, 'no-title.txt', strToU8(`Chapter One\n\n${CHAPTER.join('\n\n')}`), 'text/plain')
   await page.waitForURL('**/lines')
@@ -201,7 +201,7 @@ test('S37 the note about a saved file fits every phone, and only the name of the
   await look('graphic')
 })
 
-test('S7 S32 Undo ends at the opened book, and what went away comes back by touch', async ({ page }) => {
+test('Undo ends at the opened book, and what went away comes back by touch', async ({ page }) => {
   await openFile(page, 'no-title.txt', strToU8(`Chapter One\n\n${CHAPTER.join('\n\n')}`), 'text/plain')
   await page.waitForURL('**/lines')
   const count = (n: number) => expect(page.locator('.drawer-toggle')).toContainText(n === 1 ? '1 line' : `${n} lines`)
@@ -237,7 +237,7 @@ test('S7 S32 Undo ends at the opened book, and what went away comes back by touc
   await expect(page.locator('.book-title')).toContainText('The Hat')
 })
 
-test('S11 a late line is asked about above every Download, with the way to clear it', async ({ page }) => {
+test('a late line is asked about above every Download, with the way to clear it', async ({ page }) => {
   await openNovel(page)
   await mark(page, LATE)
   const ask = page.getByText('Late in the book. Could it spoil anything?')
@@ -271,7 +271,7 @@ test('S11 a late line is asked about above every Download, with the way to clear
   await expect(ask).toHaveCount(0)
 })
 
-test('S11 S37 “Late in the book” is whole on every phone, and no chapter mark crosses it', async ({ page }) => {
+test('“Late in the book” is whole on every phone, and no chapter mark crosses it', async ({ page }) => {
   await openNovel(page)
   await mark(page, LATE)
   await page.locator('.dock').getByRole('button', { name: 'Skip' }).click()
@@ -286,7 +286,7 @@ test('S11 S37 “Late in the book” is whole on every phone, and no chapter mar
   }
 })
 
-test('S38 every note in the dark bar can be read', async ({ page }) => {
+test('every note in the dark bar can be read', async ({ page }) => {
   test.setTimeout(120_000)
   const TALE = 'Chapter One\n\n“Then I’ll row slower,” he said, “until you learn to swim or learn to like me.”\n\nThe rain went on.\n\nCome home before dark.\n\nChapter Two\n\nNobody found the hat.\n\nThe rain went on.'
   await openFile(page, 'hat.txt', strToU8(TALE), 'text/plain')
@@ -323,7 +323,7 @@ test('S38 every note in the dark bar can be read', async ({ page }) => {
   await page.screenshot({ path: 'shots/10-p-bar-changed.png' })
 })
 
-test('S37 a tap finds every control in the notes, the dialogs and the open list too', async ({ page }) => {
+test('a tap finds every control in the notes, the dialogs and the open list too', async ({ page }) => {
   test.setTimeout(180_000)
   const fits = async (where: string) => expect.soft(await smallTaps(page), `${where}: under 44 px where a tap lands`).toEqual([])
   const close = () => page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
@@ -355,7 +355,7 @@ test('S37 a tap finds every control in the notes, the dialogs and the open list 
   await fits('a set of the author’s own')
 })
 
-test('S37 the heading over the lines stays on one row, from 1 line to 99', async ({ page }) => {
+test('the heading over the lines stays on one row, from 1 line to 99', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await page.getByRole('button', { name: '1 line' }).click()
@@ -373,7 +373,7 @@ test('S37 the heading over the lines stays on one row, from 1 line to 99', async
   }
 })
 
-test('S37 on the narrowest phones the buttons over the lines never touch and are never cut off, from 1 line to 999', async ({ page }) => {
+test('on the narrowest phones the buttons over the lines never touch and are never cut off, from 1 line to 999', async ({ page }) => {
   // A book with no title yet, so the form is open and the list has the least room.
   await openFile(page, 'no-title.txt', strToU8(`Chapter One\n\n${CHAPTER.join('\n\n')}`), 'text/plain')
   await page.waitForURL('**/lines')
@@ -406,7 +406,7 @@ test('S37 on the narrowest phones the buttons over the lines never touch and are
   }
 })
 
-test('S37 the bar for marking by touch fits the narrowest phones', async ({ page }) => {
+test('the bar for marking by touch fits the narrowest phones', async ({ page }) => {
   await openChapter(page)
   for (const width of [320, 340, 360, 375, 390]) {
     await page.setViewportSize({ width, height: 700 })
@@ -428,7 +428,7 @@ test('S37 the bar for marking by touch fits the narrowest phones', async ({ page
   }
 })
 
-test('S37 two links in one paragraph each take the taps on their own words, on the narrowest phones too', async ({ page }) => {
+test('two links in one paragraph each take the taps on their own words, on the narrowest phones too', async ({ page }) => {
   for (const width of [320, 340, 360, 390]) {
     await page.setViewportSize({ width, height: 700 })
     await page.goto('#/how')
@@ -447,7 +447,7 @@ test('S37 two links in one paragraph each take the taps on their own words, on t
   }
 })
 
-test('S37 “Get it” shows the form, the video and Download together, before the book has a name', async ({ page }) => {
+test('“Get it” shows the form, the video and Download together, before the book has a name', async ({ page }) => {
   for (const [name, text] of [['no-title.txt', `Chapter One\n\n${CHAPTER.join('\n\n')}`], ['word', '']] as const) {
     if (text) { await openFile(page, name, strToU8(text), 'text/plain'); await page.waitForURL('**/lines') } else await openChapter(page)
     await mark(page, LINE)
@@ -499,7 +499,7 @@ test('the full preview keeps its picture, controls and button apart', async ({ p
   tops.forEach((t, n) => { if (n) expect(t[0]).toBeGreaterThanOrEqual(tops[n - 1]![1]!) })
 })
 
-test('S21 a small preview stays in sight while choosing, and steps aside for the large one', async ({ page }) => {
+test('a small preview stays in sight while choosing, and steps aside for the large one', async ({ page }) => {
   await openChapter(page)
   await mark(page, LINE)
   await page.getByRole('link', { name: 'Pieces', exact: true }).filter({ visible: true }).click()
@@ -522,7 +522,7 @@ test('S21 a small preview stays in sight while choosing, and steps aside for the
   await expect(page.locator('.stage .screen canvas')).toBeInViewport({ ratio: 0.9 })
 })
 
-test('S38 a phone on its side, or with little room, still shows the book', async ({ page }) => {
+test('a phone on its side, or with little room, still shows the book', async ({ page }) => {
   for (const [width, height] of [[390, 480], [480, 320], [320, 256]] as const) {
     await page.setViewportSize({ width, height })
     await openChapter(page)
