@@ -16,7 +16,7 @@ export const test = base.extend<{ quiet: void }>({
 export { expect }
 
 /** Where the built app is served: a folder of its own, as on GitHub Pages. */
-export const APP = 'http://localhost:4352/pullquill/'
+export const APP = 'http://localhost:4356/pullquill/'
 export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 export const isPhone = (page: Page) => page.viewportSize()!.width < 600
 
