@@ -25,7 +25,7 @@ export default function How() {
 
       <section id="exact">
         <h2>What Exact means</h2>
-        <p>The words, spelling, punctuation and capitals on screen are the ones in your book, in order. It is worked out again each time, from the book itself. Before a file is saved, the words the drawing placed are compared with the book once more, and a single different letter stops it.</p>
+        <p>Exact means the mark matches those words in the open book. If they changed, you see the old words, not whatever took their place. A different letter in the finished drawing stops the download.</p>
         <p>Five things may change, and none of them changes a word:</p>
         <ul>
           <li><b>Line breaks.</b> Between words, and after a long dash that is already there. A word with a hyphen is broken there only when it is too long for a row.</li>

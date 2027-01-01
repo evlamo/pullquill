@@ -79,7 +79,7 @@ test('no saved label when the cover needed by the file is missing', async () => 
   editPiece(p, { format: 'carousel' })
   const { stampOf } = await import('../../src/kit/ready.ts')
   const src = { doc: doc(), book: bookOf, credit: false, coverUrls: {} }
-  const madeOf = stampOf(doc().pieces[p]!, { ...src, ...{ coverUrls: { absent: 'blob:red' } } })
+  const madeOf = stampOf(doc().pieces[p]!, { ...src, coverUrls: { absent: 'blob:red' } })
   expect(madeOf).toBeTruthy()
   expect(savedAsIs({ ...doc().pieces[p]!, madeAt: 5, madeOf }, src)).toBe(false)
 })

@@ -9,10 +9,10 @@ export async function saveBackup(): Promise<void> {
   try {
     const missing: string[] = []
     saveFile(await makeBackup((what) => missing.push(what)), `pullquill-backup-${today()}.zip`)
-    if (missing.length) toast(`This backup is not complete: ${missing.join(' and ')} could not be read from this browser. Keep your own copy of the file. Everything else is in the backup.`, { bad: true })
+    if (missing.length) toast(`This backup is not complete: ${missing.join(' and ')} could not be read from this browser. Keep your own copy of the file.`, { bad: true })
     else toast('Your browser is saving the backup. Check your downloads.')
   } catch {
-    toast('The backup could not be made. Close other tabs to free some memory, then try again.', { bad: true })
+    toast('No backup was made. Keep this tab open. Check browser storage and try again.', { bad: true })
   }
 }
 
@@ -20,7 +20,7 @@ export function BackupButtons() {
   const input = useRef<HTMLInputElement>(null)
   /** `made` is the shelf as the restore left it. After any other change Undo would take back that one, so the button goes. */
   const [says, setSays] = useState<{ text: string; bad: boolean; made?: Doc } | null>(null)
-  const [ask, setAsk] = useState<{ titles: string[]; more: string[]; answer: (yes: boolean) => void } | null>(null)
+  const [ask, setAsk] = useState<{ titles: string[]; more: string[]; made?: string; answer: (yes: boolean) => void } | null>(null)
   const doc = useStore((s) => s.doc)
   const answer = (yes: boolean) => { ask?.answer(yes); setAsk(null) }
   const restore = async (f?: File) => {
@@ -28,8 +28,11 @@ export function BackupButtons() {
     // An older message would lie over the note below.
     clearToast()
     const { restoreBackup } = await import('../store/backup.ts')
-    const r = await restoreBackup(f, (titles, more) => new Promise((done) => setAsk({ titles, more, answer: done })))
-    setSays(r.ok ? { made: useStore.getState().doc, bad: !!r.notes, text: [`${r.books} ${r.books === 1 ? 'book' : 'books'} restored.`, ...(r.notes ?? [])].join(' ') } : { bad: r.says !== 'Nothing was changed.', text: r.says })
+    const r = await restoreBackup(f, (titles, more, made) => new Promise((done) => setAsk({ titles, more, made, answer: done })))
+    if (!r.ok) return setSays({ bad: r.says !== 'Nothing was changed.', text: r.says })
+    const { doc: made, storage } = useStore.getState()
+    const count = storage !== 'ok' ? 'Opened in this tab only.' : r.books ? `${r.books} ${r.books === 1 ? 'book' : 'books'} restored.` : ''
+    setSays({ made, bad: !!r.notes, text: [count, ...(r.notes ?? [])].join(' ').trim() })
   }
   return (
     <>
@@ -45,9 +48,10 @@ export function BackupButtons() {
         </div>
       )}
       {ask && (
-        <Dialog title="Go back to the backup?" onClose={() => answer(false)}>
-          {ask.titles.length > 0 && <p>{ask.titles.map((t) => `“${t}”`).join(' and ')} here {ask.titles.length === 1 ? 'is' : 'are'} not the same as in this backup. Going back puts the details, cover, look, marks, posts and captions as they were in the backup{ask.more.length ? ', except for what is said below' : ''}. Lines you marked since then stay. Posts and captions you made since then go.</p>}
-          {ask.more.map((m) => <p key={m}>{m}</p>)}
+        <Dialog title={ask.made ? `Restore the backup from ${ask.made}?` : 'Restore this backup?'} onClose={() => answer(false)}>
+          {ask.titles.length > 0 && <p>{ask.titles.map((t) => `“${t}”`).join(' and ')} here {ask.titles.length === 1 ? 'is' : 'are'} not the same as in this backup. Later marks stay. Later posts and captions go.</p>}
+          {ask.more.map((m) => <p style={{ overflowWrap: 'anywhere' }} key={m}>{m}</p>)}
+          <p>Undo brings back what’s here now.</p>
           <div className="row"><Button main onClick={() => answer(false)}>Keep what is here</Button><Button onClick={() => answer(true)}>Go back to the backup</Button></div>
         </Dialog>
       )}

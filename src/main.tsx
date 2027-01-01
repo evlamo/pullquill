@@ -74,7 +74,7 @@ function App() {
       )}
       {storage !== 'ok' && (
         <div className="alarm" role="alert">
-          <p><b>{storage === 'full' ? 'This browser’s storage is full.' : 'This browser won’t let Pullquill save.'}</b> Your work is only in this tab right now. Make a backup before you close it.{storage === 'full' ? ' Then free some disk space.' : ' A private window is the usual reason.'}</p>
+          <p><b>{storage === 'full' ? 'This browser’s storage is full.' : 'This browser won’t let Pullquill save.'}</b> Some work may be only in this tab. Make a backup before you close it.{storage === 'full' ? ' Then free some disk space.' : ' Check browser storage.'}</p>
           <Button onClick={() => void saveBackup()}>Back up now</Button>
         </div>
       )}
@@ -100,7 +100,7 @@ class Safe extends Component<{ children: ReactNode }, { broke: boolean }> {
       <main className="plain" id="main">
         <Wordmark />
         <h1>This screen stopped working</h1>
-        <p>Your work is saved in this browser. Reload to carry on. If it happens again, make a backup first.</p>
+        <p>Recent changes may not be saved. Make a backup before you reload.</p>
         <div className="row"><Button main onClick={() => location.reload()}>Reload</Button><Button onClick={() => void saveBackup()}>Back up</Button><Button onClick={() => { go('/shelf'); location.reload() }}>Go to the shelf</Button></div>
       </main>
     )

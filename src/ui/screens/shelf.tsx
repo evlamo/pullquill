@@ -21,7 +21,7 @@ export default function Shelf() {
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false) }}
       onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setOver(false); void open.take(e.dataTransfer.files[0]) }}>
       <header className="screen-head">
-        <div><h1>Your shelf</h1><p className="soft">{kept ? 'Saved in this browser.' : 'Not saved in this browser right now.'} {weekNote() || 'Make a backup to be safe.'}</p></div>
+        <div><h1>Your shelf</h1><p className="soft">{kept ? 'This shelf lives in this browser.' : 'Not saved in this browser right now.'} {weekNote() || 'Make a backup to be safe.'}</p></div>
         <div className="row"><Button main onClick={open.choose} disabled={open.busy}>Open a chapter</Button><Button onClick={open.paste}>Paste text</Button></div>
       </header>
       {open.node}
@@ -35,7 +35,7 @@ export default function Shelf() {
       {all.map((s) => <Group key={s.id} s={s} />)}
       <section className="shelf-foot">
         <h2>Backup</h2>
-        <p>One file with your books, marks, covers and settings. It holds your manuscripts, so keep it private. If something can’t be read, a note says so.</p>
+        <p>Keep your backup private. It can contain manuscripts, marks, covers, posts and settings. Check the note for anything missing.</p>
         <BackupButtons />
         {all.length > 0 && !all.some((s) => s.sample) && <p><button type="button" className="link" onClick={() => void trySample()}>Add the Jane Eyre sample</button></p>}
       </section>
