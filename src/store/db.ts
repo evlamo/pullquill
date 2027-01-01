@@ -1,3 +1,4 @@
+import { tidyDoc } from './mend.ts'
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
 import type { BookText } from '../text/types.ts'
 import { EMPTY, SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
@@ -187,14 +188,34 @@ async function settingsOf(tx: ShelfTransaction, change?: Partial<Settings>): Pro
 }
 
 /** Read all the records together, both for a backup and for the last check before replacing them. */
-async function records(tx: ShelfTransaction): Promise<Shelf> {
+async function records(tx: ShelfTransaction, opening?: string[]): Promise<Shelf> {
   const table = async <T>(name: Table) => {
     const all = (await tx.objectStore(name).getAll()) as unknown as (T & { id: string })[]
     return Object.fromEntries(all.map((r) => [r.id, r])) as Record<string, T>
   }
   const meta = async (key: string) => tx.objectStore('meta').get(key)
   const [series, books, lines, pieces, shelf, settings] = await Promise.all([table<Series>('series'), table<BookRec>('books'), table<Line>('lines'), table<Piece>('pieces'), meta('shelf'), settingsOf(tx)])
-  const doc = tidyDoc({ series, books, lines, pieces, shelf: (shelf as string[] | undefined) ?? EMPTY.shelf })
+  const raw = { series, books, lines, pieces, shelf: (shelf as string[] | undefined) ?? EMPTY.shelf }
+  // On opening, check only books with active marks. Save the repairs in this same transaction.
+  const texts = new Map<string, BookText>()
+  if (opening) {
+    const marked = new Set(Object.values(lines).filter((l) => l.source === 'book' && l.end > l.start && !l.was).map((l) => l.bookId))
+    await Promise.all([...marked].map(async (id) => {
+      const b = books[id]
+      const t = b?.hasText && await tx.objectStore('texts').get(`${id}:${b.edition}`)
+      if (t) texts.set(id, t)
+    }))
+  }
+  const doc = tidyDoc(raw, opening, texts)
+  if (opening && tx.mode === 'readwrite') {
+    for (const { table, id, value } of changes(raw, doc).records) {
+      const store = tx.objectStore(table)
+      if (value) await store.put!(value as never, id)
+      // Keep unattached writing in storage. Only remove a spent post after saving its words.
+      else if (table === 'pieces' && books[pieces[id]!.bookId]) await store.delete!(id)
+    }
+    if (JSON.stringify(doc.shelf) !== JSON.stringify(raw.shelf)) await tx.objectStore('meta').put!(doc.shelf, 'shelf')
+  }
   return { doc, settings }
 }
 
@@ -206,10 +227,10 @@ export function sameShelf(a: Shelf, b: Shelf): boolean {
   })
 }
 
-export async function snapshot(withFiles = false, finishUndo = false): Promise<Shelf & Files> {
+export async function snapshot(withFiles = false, finishUndo = false, opening?: string[]): Promise<Shelf & Files> {
   const tx = (await db()).transaction(ALL, finishUndo ? 'readwrite' : 'readonly')
   tx.done.catch(() => undefined)
-  const shelf = await records(tx)
+  const shelf = await records(tx, opening)
   const files: Files = { texts: new Map(), covers: new Map() }
   if (withFiles) await Promise.all(Object.values(shelf.doc.books).map(async (b) => {
     const key = `${b.id}:${b.edition}`
@@ -240,38 +261,6 @@ export async function checkStorage(): Promise<void> {
 }
 
 export const loadDoc = async (): Promise<Doc> => (await snapshot()).doc
-
-/** Mends links left by an interrupted save, so one lost record can never hide a book. */
-export function tidyDoc(d: Doc): Doc {
-  const series = { ...d.series }
-  const books = { ...d.books }
-  for (const s of Object.values(series)) {
-    const ids = [...new Set(s.bookIds)].filter((id) => books[id]?.seriesId === s.id)
-    if (ids.length !== s.bookIds.length) series[s.id] = { ...s, bookIds: ids }
-  }
-  for (const b of Object.values(books)) {
-    const s = series[b.seriesId]
-    if (s && !s.bookIds.includes(b.id)) series[s.id] = { ...s, bookIds: [...s.bookIds, b.id] }
-    const pieceIds = [...new Set(b.pieceIds)].filter((id) => d.pieces[id])
-    if (pieceIds.length !== b.pieceIds.length) books[b.id] = { ...b, pieceIds }
-  }
-  const shelf = [...new Set([...d.shelf.filter((id) => series[id]), ...Object.keys(series)])]
-  return currentSeries({ ...d, series, books, shelf })
-}
-
-/** A series post cannot keep a link to a line in a book which just left. */
-export function currentSeries(d: Doc): Doc {
-  const changed: Record<string, Piece> = {}
-  for (const p of Object.values(d.pieces)) {
-    if (p.kind !== 'seriesLines') continue
-    const lineIds = p.lineIds.filter((id) => {
-      const line = d.lines[id]
-      return line && d.books[line.bookId]?.seriesId === d.books[p.bookId]?.seriesId
-    })
-    if (lineIds.length !== p.lineIds.length) changed[p.id] = { ...p, lineIds }
-  }
-  return Object.keys(changed).length ? { ...d, pieces: { ...d.pieces, ...changed } } : d
-}
 
 export const getMeta = async <T>(key: string): Promise<T | undefined> => (await (await db()).get('meta', key)) as T | undefined
 export const setMeta = async (key: string, value: unknown): Promise<void> => { await (await db()).put('meta', value, key) }

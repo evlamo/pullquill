@@ -4,19 +4,21 @@ import { indexBook } from '../text/book.ts'
 import { showLine } from '../text/shown.ts'
 import type { BookText } from '../text/types.ts'
 import { moveLines } from './actions.ts'
-import { Moved, sameText, Taken, tidyDoc, type Files } from './db.ts'
+import { Moved, sameText, Taken, type Files } from './db.ts'
 import { lostText, newId, SCHEMA, titleOf, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
+import { crc32 } from '../text/crc.ts'
+import { tidyDoc, title } from './mend.ts'
 import { APP, Bad, readBackup, textCheck, type Backup } from './read.ts'
 import { backupShelf, commitWhole, coverBlob, DEFAULTS, editionFor, flush, loadCoverUrls, plainText, refreshShelf, sameBytes, textAt, textKey, useStore, whyNot } from './store.ts'
 
 /**
- * One ZIP with everything in it. A restore has four steps: read the file (read.ts), decide what would change here, ask,
+ * One ZIP for the shelf. A restore has four steps: read the file (read.ts), decide what would change here, ask,
  * and write. Writing is one transaction, so all of it is stored or none of it. A book that is here too goes back to how
  * it was in the backup, and one Undo takes that back. A book whose manuscript the backup does not have stays as it is
  * when it is here, with its series.
  */
 
-/** Names each manuscript and cover that could not be put in, such as "the manuscript of “Tide”". The marks and captions are always in it. */
+/** Names each manuscript and cover that could not be put in, such as "the manuscript of “Tide”". Check the bytes before offering it. */
 export async function makeBackup(missing: (what: string) => void = () => {}): Promise<Blob> {
   const not: string[] = []
   const copy = await backupShelf((what) => not.push(what))
@@ -25,7 +27,11 @@ export async function makeBackup(missing: (what: string) => void = () => {}): Pr
   const texts: string[] = []
   const covers: string[] = []
   const checks: Record<string, string> = {}
+  const owners: Record<string, string> = {}
+  for (const l of Object.values(doc.lines)) owners[`mark:${l.id}`] = l.bookId
+  for (const p of Object.values(doc.pieces)) owners[`post:${p.id}`] = p.bookId
   for (const b of Object.values(doc.books)) {
+    owners[`title:${b.id}`] = b.title
     if (lostText(b)) not.push(`the manuscript of “${titleOf(b)}”`)
     else if (b.hasText) {
       const t = copy.texts.get(textKey(b.id, b.edition))
@@ -39,16 +45,40 @@ export async function makeBackup(missing: (what: string) => void = () => {}): Pr
     if (b.cover) {
       const blob = copy.covers.get(b.cover)
       if (blob) {
-        zip[`covers/${b.cover}`] = [new Uint8Array(await blob.arrayBuffer()), { level: 0 }]
+        const image = new Uint8Array(await blob.arrayBuffer())
+        owners[`cover:${b.id}`] = `${b.cover}:${crc32(image)}`
+        zip[`covers/${b.cover}`] = [image, { level: 0 }]
         if (!covers.includes(b.cover)) covers.push(b.cover)
       } else not.push(`the cover of “${titleOf(b)}”`)
     }
   }
-  zip['backup.json'] = strToU8(JSON.stringify({ app: APP, schema: SCHEMA, made: new Date().toISOString(), doc, settings, texts, covers, checks }))
+  zip['backup.json'] = strToU8(JSON.stringify({ app: APP, schema: SCHEMA, made: new Date().toISOString(), doc, settings, texts, covers, checks, owners }))
+  const pack = () => {
+    const left = not.map((what) => `Not in this backup: ${what}.\n`).join('')
+    zip['READ-ME.txt'] = strToU8(`This is a Pullquill backup. To use it, open Pullquill, go to Shelf, and choose Restore a backup.\nIt holds your manuscripts, so keep it somewhere private.\n${left}`)
+    return new Blob([zipSync(zip) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
+  }
+  // Try the download itself, not the objects we meant to write. Only repack if the note changes.
+  const file = pack()
+  const back = await readBackup(file)
+  const before = not.length
+  if (back.issues.some((s) => s.includes('settings'))) not.push('the settings')
+  for (const b of Object.values(doc.books)) {
+    if (!back.doc.books[b.id]) not.push(`the book ${title(b)}`)
+    if (texts.includes(b.id) && !back.texts.has(b.id)) not.push(`the manuscript of ${title(b)}`)
+    if (b.cover && covers.includes(b.cover) && !back.covers.has(b.cover)) not.push(`the cover of ${title(b)}`)
+  }
+  for (const [what, table] of [['mark', 'lines'], ['post', 'pieces']] as const) {
+    for (const row of Object.values(doc[table])) {
+      const b = doc.books[row.bookId]
+      if (!back.doc[table][row.id]) not.push(`a ${what}${b ? ` in ${title(b)}` : ''}`)
+    }
+  }
   not.forEach(missing)
-  const left = not.map((what) => `Not in this backup: ${what}.\n`).join('')
-  zip['READ-ME.txt'] = strToU8(`This is a Pullquill backup. To use it, open Pullquill, go to Shelf, and choose Restore a backup.\nIt holds your manuscripts, so keep it somewhere private.\n${left}`)
-  return new Blob([zipSync(zip) as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
+  if (before === not.length) return file
+  const labelled = pack()
+  await readBackup(labelled)
+  return labelled
 }
 
 /** How many whole books came back, and a sentence for each thing the backup did not have. */
@@ -102,6 +132,12 @@ async function decide(doc: Doc, backup: Backup): Promise<Plan> {
   const notes: string[] = []
   /** For the question, before anything is done. */
   const more: string[] = []
+  const n = backup.issues.length
+  if (n) {
+    const says = `${n === 1 ? '1 thing' : `${n} things`} in this backup could not be matched: ${backup.issues.join('; ')}.`
+    more.push(says)
+    notes.push(says)
+  }
   /** How many of those sentences are no reason to ask: they only say what stays as it is. */
   let quiet = 0
   const kept = new Set<string>()
@@ -145,7 +181,7 @@ async function decide(doc: Doc, backup: Backup): Promise<Plan> {
       notes.push(`The manuscript of “${titleOf(b)}” ${not}, so your copy here was not changed.`)
     } else {
       b.hasText = false
-      if (mine) more.push(`The manuscript of “${titleOf(b)}” ${not}.`)
+      more.push(`The manuscript of “${titleOf(b)}” ${not}.`)
       notes.push(`The manuscript of “${titleOf(b)}” ${not}. Its marks and captions are back. Open the book and add the file again.`)
     }
   }
@@ -180,7 +216,9 @@ async function decide(doc: Doc, backup: Backup): Promise<Plan> {
     } else {
       delete b.cover
       delete b.coverColors
-      notes.push(`The cover of “${titleOf(b)}” is ${state} in this backup. Add it again.`)
+      const says = `The cover of “${titleOf(b)}” is ${state} in this backup. Add it again.`
+      more.push(says)
+      notes.push(says)
     }
   }
 

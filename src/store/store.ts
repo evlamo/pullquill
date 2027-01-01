@@ -562,7 +562,9 @@ export async function refreshShelf(): Promise<void> {
 
 export async function reload(): Promise<void> {
   const before = get().doc
-  const { doc, settings } = await snapshot(false, true)
+  const changes: string[] = []
+  const { doc, settings } = await snapshot(false, true, changes)
+  if (changes.length) toast(`On opening your shelf: ${changes.join('; ')}.`)
   // Another tab, or an older version of this page, may have put another manuscript under a number this tab has in memory.
   for (const b of Object.values(doc.books)) {
     const key = textKey(b.id, b.edition)

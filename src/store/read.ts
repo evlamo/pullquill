@@ -2,18 +2,13 @@ import { strFromU8, unzipSync } from 'fflate'
 import { LOOKS } from '../looks/index.ts'
 import { crc32, sumsOf } from '../text/crc.ts'
 import type { BookText } from '../text/types.ts'
-import { tidyDoc } from './db.ts'
-import { indexBook } from '../text/book.ts'
-import { SCHEMA, titleOf, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
+import { brief, crossedTexts, tidyDoc, title } from './mend.ts'
+import { SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
 
-/**
- * Reads a backup and changes nothing. Every field is either what it should be or the whole file is refused, with the
- * reason. Nothing is cut, filled in or left empty. Fields it does not know are left out, such as the unlock codes and
- * the free chapter in backups from before Pullquill was free. A manuscript or a cover that is not whole is left out, and the restore names it.
- */
-
+/** Check each record separately. A bad field must not cost the author another book. */
 export const APP = 'pullquill-backup'
 export interface Backup {
+  issues: string[]
   doc: Doc
   settings: Partial<Settings>
   /** By book. */
@@ -45,43 +40,89 @@ export async function readBackup(file: Blob): Promise<Backup> {
   if (!isObj(raw) || raw.app !== APP) throw new Bad('This ZIP is not a Pullquill backup.')
   if (!int(raw.schema)) wrong('its version is not a number')
   if ((raw.schema as number) > SCHEMA) throw new Bad('This backup came from a newer version of Pullquill. Reload the page to update, then try again.')
-  if (raw.texts !== undefined && !ids(raw.texts)) wrong('the list of manuscripts is not a list')
-  const doc = readDoc(isObj(raw.doc) ? raw.doc : wrong('the shelf is missing'))
-  const settings = raw.settings === undefined ? {} : read<Partial<Settings>>(isObj(raw.settings) ? raw.settings : wrong('the settings are not a list of settings'), SETTINGS, 'the settings')
-  const texts = new Map<string, BookText>()
-  const covers = new Map<string, Blob>()
-  const books = Object.values(doc.books)
-  const checkList = (value: unknown, expected: Set<string>, what: string) => {
-    if (value === undefined) return
-    if (!Array.isArray(value) || !ids(value) || new Set(value).size !== value.length || value.some((k) => !expected.has(k))) wrong(`the list of ${what} does not match the books`)
-  }
-  const textIds = new Set(books.filter((b) => b.hasText).map((b) => b.id))
-  const coverIds = new Set(books.flatMap((b) => b.cover ? [b.cover] : []))
-  checkList(raw.texts, textIds, 'manuscripts')
-  checkList(raw.covers, coverIds, 'covers')
-  const listed = raw.texts as string[] | undefined
-  const checks = raw.checks === undefined ? undefined : isObj(raw.checks) ? raw.checks : wrong('the manuscript checks are missing')
-  for (const name of files.keys()) {
-    if (name.startsWith('texts/') && !(listed ?? [...textIds]).includes(name.slice(6, -5))) wrong('a manuscript has no matching book')
-    if (name.startsWith('covers/') && !((raw.covers as string[] | undefined) ?? [...coverIds]).includes(name.slice(7))) wrong('a cover has no matching book')
-  }
-  const missingCovers = new Set([...coverIds].filter((key) => !files.has(`covers/${key}`)))
-  for (const b of books) {
-    const bytes = files.get(`texts/${b.id}.json`)
-    const t = readText(bytes)
-    if (t && bytes) {
-      if (checks && checks[b.id] !== textCheck(b, bytes)) wrong(`the manuscript does not match this edition of “${titleOf(b)}”`)
-      const { text } = indexBook(t)
-      for (const l of Object.values(doc.lines)) {
-        if (l.bookId === b.id && l.source === 'book' && !l.was && l.end > l.start && text.slice(l.start, l.end) !== l.words) wrong(`a mark does not match the manuscript of “${titleOf(b)}”`)
+  const d = isObj(raw.doc) ? raw.doc : wrong('the shelf is missing')
+  if (!isObj(d.books)) wrong('the list of books is missing')
+  if (!Array.isArray(d.shelf)) wrong('the order of the shelf is missing')
+  const issues: string[] = []
+  const owners = isObj(raw.owners) ? raw.owners : {}
+  const booksForLabels = new Map<string, BookRec>()
+  const table = <T,>(v: unknown, what: string, spec: Spec, nested?: [string, Spec]): Record<string, T> => {
+    const out: Record<string, T> = {}
+    if (!isObj(v)) { issues.push(`the list of ${what === 'series' ? what : `${what}s`} (left out)`); return out }
+    for (const [id, o] of Object.entries(v)) {
+      const row = isObj(o) ? o : {}
+      const owner = owners[`${what}:${id}`]
+      const key = owner ?? row.bookId
+      const b = str(key) && booksForLabels.get(key)
+      const original = owners[`title:${id}`]
+      const label = b ? ` in ${title(b)}` : str(original) ? ` “${brief(original)}”` : str(row.title) ? ` “${brief(row.title)}”` : ''
+      try {
+        if (!isId(id) || !isObj(o) || (row.id !== undefined && id !== row.id) || (owner !== undefined && owner !== row.bookId)) throw new Bad(what)
+        if (what === 'book' && original !== undefined && original !== row.title) throw new Bad('the title')
+        const rec = read(row, spec)
+        if (nested && rec[nested[0]]) rec[nested[0]] = read(rec[nested[0]] as Any, nested[1])
+        out[id] = { id, ...rec } as T
+      } catch (e) {
+        if (!(e instanceof Bad)) throw e
+        issues.push(`a ${what}${label} (left out${e.message === what ? '' : `: ${e.message}`})`)
       }
-      texts.set(b.id, t)
     }
-    const c = b.cover && (await readCover(files.get(`covers/${b.cover}`)))
-    if (b.cover && c) covers.set(b.cover, c)
+    return out
   }
+  const books = table<BookRec>(d.books, 'book', BOOK)
+  for (const b of Object.values(books)) booksForLabels.set(b.id, b)
+  const series = table<Series>(d.series, 'series', SERIES, ['settings', LOOK])
+  const lines = table<Line>(d.lines, 'mark', LINE)
+  const pieces = table<Piece>(d.pieces, 'post', PIECE, ['mix', MIX])
+  // A missing row has no fields to check. The index still tells us whose work it was.
+  for (const [key, owner] of Object.entries(owners)) {
+    const [kind, id] = key.split(':')
+    if (!id || !isId(id) || !str(owner)) continue
+    if (kind === 'title' && isObj(d.books) && !Object.hasOwn(d.books, id)) issues.push(`the book “${brief(owner)}” (left out)`)
+    const b = books[owner]
+    if (kind === 'mark' && b && isObj(d.lines) && !Object.hasOwn(d.lines, id)) issues.push(`a mark in ${title(b)} (left out)`)
+  }
+  const shelf = (d.shelf as unknown[]).filter(isId)
+  const settings: Partial<Settings> = {}
+  if (raw.settings !== undefined) {
+    try {
+      if (!isObj(raw.settings)) throw new Bad('settings')
+      Object.assign(settings, read(raw.settings, SETTINGS))
+    } catch { issues.push('the settings (left out)') }
+  }
+  const texts = new Map<string, BookText>(), covers = new Map<string, Blob>(), missingCovers = new Set<string>()
+  const checks = isObj(raw.checks) ? raw.checks : {}
+  for (const b of Object.values(books)) {
+    const bytes = files.get(`texts/${b.id}.json`)
+    if (b.hasText && bytes && (raw.checks === undefined || checks[b.id] === textCheck(b, bytes))) {
+      const t = readText(bytes)
+      if (t) texts.set(b.id, t)
+    }
+    if (!b.cover) continue
+    const image = files.get(`covers/${b.cover}`)
+    if (image === undefined) missingCovers.add(b.cover)
+    const check = owners[`cover:${b.id}`]
+    if (str(check) && !check.startsWith(`${b.cover}:`)) {
+      issues.push(`the cover of ${title(b)} (left out)`)
+      delete b.cover
+      delete b.coverColors
+      continue
+    }
+    if (image && str(check)) {
+      const sum = `:${crc32(image)}`
+      if (!check.endsWith(sum) && Object.entries(owners).some(([k, v]) => k.startsWith('cover:') && str(v) && v.endsWith(sum))) continue
+    }
+    const c = await readCover(image)
+    if (c) covers.set(b.cover, c)
+  }
+  const rawDoc = { series, books, lines, pieces, shelf }
+  if (raw.checks === undefined) for (const id of crossedTexts(rawDoc, texts)) texts.delete(id)
+  const doc = tidyDoc(rawDoc, issues, texts)
+  for (const s of Object.values(doc.series)) if (!s.bookIds.length) delete doc.series[s.id]
+  doc.shelf = doc.shelf.filter((id) => doc.series[id])
+  const listed = Array.isArray(raw.texts) ? raw.texts.filter(isId) : null
   const made = str(raw.made) && Number.isFinite(Date.parse(raw.made)) ? new Date(raw.made).toLocaleDateString() : undefined
-  return { doc, settings, texts, covers, missingCovers, made, listed: listed ?? null }
+  return { doc, issues, settings, texts, covers, missingCovers, made, listed }
 }
 
 /** Unlike the ZIP checksum, this stays with the book when entries are repacked. */
@@ -137,7 +178,7 @@ const flag = (v: unknown): v is boolean => typeof v === 'boolean'
 const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
 const from1 = (v: unknown) => int(v) && v > 0
 const time = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0
-const isId = (v: unknown): v is string => str(v) && /^[\w-]{1,80}$/.test(v) && !['__proto__', 'constructor', 'prototype'].includes(v)
+const isId = (v: unknown): v is string => str(v) && /^[\w-]{1,80}$/.test(v) && !(v in Object.prototype) && v !== 'prototype'
 const all = (ok: (v: unknown) => boolean) => (v: unknown) => Array.isArray(v) && v.every(ok)
 const ids = all(isId)
 const color = (v: unknown) => str(v) && /^#[\da-f]{6}$/i.test(v)
@@ -147,17 +188,15 @@ const step = of(0, 1, 2)
 /** For each field: what it must be, and how the refusal says it. A name that begins with "?" may be missing. */
 type Spec = Record<string, [ok: (v: unknown) => boolean, says: string]>
 
-const many = /^the (?:words|breaks|sides|hashtags|colors|quotation marks|stressed words|capitals|app buttons)/
-
-function read<T>(o: Any, spec: Spec, what: string): T {
+function read(o: Any, spec: Spec): Any {
   const out: Any = {}
   for (const [name, [ok, says]] of Object.entries(spec)) {
     const key = name.replace('?', '')
     if (o[key] === undefined && name !== key) continue
-    if (!ok(o[key])) wrong(`${says} in ${what} ${o[key] === undefined ? (many.test(says) ? 'are missing' : 'is missing') : many.test(says) ? 'are not what they should be' : 'is not what it should be'}`)
+    if (!ok(o[key])) throw new Bad(says)
     out[key] = o[key]
   }
-  return out as T
+  return out
 }
 
 const LOOK: Spec = { lettering: [step, 'the lettering'], pace: [step, 'the pace'], place: [of('upper', 'middle', 'lower'), 'the place of the words'], ground: [step, 'the background'], '?varied': [flag, 'the variety'] }
@@ -180,59 +219,6 @@ const PIECE: Spec = {
   seed: [int, 'the drawing number'], '?caption': [str, 'the caption'], '?madeAt': [time, 'the date it was saved'], '?madeOf': [str, 'what was saved'], '?place': [int, 'the place in the set'],
 }
 const SETTINGS: Spec = { '?pen': [str, 'the pen name'], '?website': [str, 'the website'], '?note': [str, 'the end card line'], '?textSize': [step, 'the text size'], '?overlay': [flag, 'the app buttons'], '?credit': [flag, 'the credit'] }
-
-function table<T>(v: unknown, what: string, spec: Spec): Record<string, T> {
-  const out: Record<string, T> = {}
-  for (const [id, o] of Object.entries(isObj(v) ? v : wrong(`the list of ${what.replace(/^an? /, '').replace(/s?$/, 's')} is missing`))) {
-    if (!isId(id) || !isObj(o) || (o.id !== undefined && o.id !== id)) return wrong(`${what} is not what it should be`)
-    out[id] = { id, ...read<object>(o, spec, what) } as T
-  }
-  return out
-}
-
-function readDoc(d: Any): Doc {
-  const series = table<Series>(d.series, 'a series', SERIES)
-  for (const s of Object.values(series)) s.settings = read(s.settings as unknown as Any, LOOK, 'a series')
-  const books = table<BookRec>(d.books, 'a book', BOOK)
-  const lines = table<Line>(d.lines, 'a marked line', LINE)
-  const pieces = table<Piece>(d.pieces, 'a post', PIECE)
-  for (const p of Object.values(pieces)) if (p.mix) p.mix = read(p.mix as unknown as Any, MIX, 'a post')
-  if (!ids(d.shelf)) wrong('the order of the shelf is missing')
-  const shelf = d.shelf as string[]
-  const twice = (list: string[]) => new Set(list).size !== list.length
-  if (twice(shelf)) wrong('a series is there twice')
-  if (shelf.some((id) => !series[id])) wrong('a series on the shelf is missing')
-  for (const s of Object.values(series)) {
-    if (twice(s.bookIds)) wrong('a book is there twice')
-    if (s.bookIds.some((id) => books[id]?.seriesId !== s.id)) wrong('a series has lost a book')
-  }
-  for (const b of Object.values(books)) {
-    if (!series[b.seriesId]) wrong('a book has lost its series')
-    if (twice(b.pieceIds)) wrong('a post is there twice')
-    if (b.pieceIds.some((id) => pieces[id]?.bookId !== b.id)) wrong('a book has lost a post')
-  }
-  for (const l of Object.values(lines)) {
-    if (!books[l.bookId]) wrong('a marked line has lost its book')
-    if (l.source === 'book' && !l.words) wrong('a mark has no words')
-  }
-  for (const p of Object.values(pieces)) {
-    const b = books[p.bookId]
-    if (!b) return wrong('a post has lost its book')
-    const name = `a post in “${titleOf(b)}”`
-    if (!b.pieceIds.includes(p.id) && !p.id.startsWith('draft-') && p.place === undefined) wrong(`${name} is not listed in its set`)
-    if (p.kind === 'line' && p.lineIds.length !== 1) wrong(`${name} needs one line`)
-    if (twice(p.lineIds)) wrong(`${name} lists a line twice`)
-    for (const id of p.lineIds) {
-      const l = lines[id]
-      if (!l) return wrong(`${name} has lost a line`)
-      if (l.bookId !== b.id && !(p.kind === 'seriesLines' && books[l.bookId]?.seriesId === b.seriesId)) wrong(`${name} uses a line from another book`)
-    }
-  }
-  for (const s of Object.values(series)) if (!shelf.includes(s.id)) wrong('a series is missing from the shelf')
-  for (const b of Object.values(books)) if (!series[b.seriesId]?.bookIds.includes(b.id)) wrong('a book is missing from its series')
-  for (const s of Object.values(series)) if (!s.bookIds.length && !Object.values(books).some((b) => b.seriesId === s.id)) delete series[s.id]
-  return tidyDoc({ series, books, lines, pieces, shelf })
-}
 
 /** A manuscript, or null when any part of it is not what it should be. */
 function readText(f: Uint8Array | null | undefined): BookText | null {

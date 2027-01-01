@@ -267,7 +267,9 @@ describe('a damaged backup', () => {
     await flush()
     expect(await disk()).toEqual(before)
     await deleteEverything()
-    expect(await restoreBackup(bad, never)).toMatchObject({ ok: true, books: 1, notes: [expect.stringContaining('“Second Lamp” is not whole in this backup.')] })
+    const yes = answers(true)
+    expect(await restoreBackup(bad, yes.ask)).toMatchObject({ ok: true, books: 1, notes: [expect.stringContaining('“Second Lamp” is not whole in this backup.')] })
+    expect(yes.asked[0]?.more.join()).toContain('Second Lamp')
     expect(doc().books[b]!.hasText).toBe(false)
   })
 
@@ -297,7 +299,9 @@ describe('a damaged backup', () => {
     const tab = await restart()
     expect(await bytes(await tab.coverBlob('cover-b'))).toEqual(good)
     await deleteEverything()
-    expect(await restoreBackup(bad, never)).toEqual({ ok: true, books: 2, notes: ['The cover of “Second Lamp” is not whole in this backup. Add it again.'] })
+    const yes = answers(true)
+    expect(await restoreBackup(bad, yes.ask)).toEqual({ ok: true, books: 2, notes: ['The cover of “Second Lamp” is not whole in this backup. Add it again.'] })
+    expect(yes.asked[0]?.more.join()).toContain('The cover of “Second Lamp”')
     expect(doc().books[b]!.cover).toBeUndefined()
   })
 
@@ -544,32 +548,52 @@ describe('values of the wrong kind in the list of records', () => {
   type Raw = Record<'series' | 'books' | 'lines' | 'pieces', Record<string, Record<string, unknown>>> & { shelf: unknown }
 
   test.each<[string, string, (d: Raw, m: Made) => void]>([
-    ['a caption that is a number', 'the caption in a post is not what it should be', (d, { p }) => { d.pieces[p]!.caption = 7 }],
-    ['the words of a line as a number', 'the text in a marked line is not what it should be', (d, { l }) => { d.lines[l]!.words = 7 }],
-    ['a line without its words', 'the text in a marked line is missing', (d, { l }) => { delete d.lines[l]!.words }],
-    ['a number in place of the list of posts', 'the list of posts in a book is not what it should be', (d, { a }) => { d.books[a]!.pieceIds = 3 }],
-    ['no list of posts', 'the list of posts in a book is missing', (d, { a }) => { delete d.books[a]!.pieceIds }],
-    ['a post that is gone', 'a book has lost a post', (d, { p }) => { delete d.pieces[p] }],
-    ['a series twice on the shelf', 'a series is there twice', (d, { s }) => { d.shelf = [s, s] }],
-    ['a book twice in its series', 'a book is there twice', (d, { a, b, s }) => { d.series[s]!.bookIds = [a, b, a] }],
-    ['no books at all', 'a series has lost a book', (d) => { d.books = {} }],
+    ['a caption that is a number', 'the caption', (d, { p }) => { d.pieces[p]!.caption = 7 }],
+    ['the words of a line as a number', 'the text', (d, { l }) => { d.lines[l]!.words = 7 }],
+    ['a line without its words', 'the text', (d, { l }) => { delete d.lines[l]!.words }],
+    ['a number in place of the list of posts', 'the list of posts', (d, { a }) => { d.books[a]!.pieceIds = 3 }],
+    ['no list of posts', 'the list of posts', (d, { a }) => { delete d.books[a]!.pieceIds }],
+    ['a post that is gone', 'post', (d, { p }) => { delete d.pieces[p] }],
+    ['a series twice on the shelf', '', (d, { s }) => { d.shelf = [s, s] }],
+    ['a book twice in its series', '', (d, { a, b, s }) => { d.series[s]!.bookIds = [a, b, a] }],
+    ['no books at all', 'book', (d) => { d.books = {} }],
     ['a list in place of the books', 'the list of books is missing', (d) => { (d as unknown as { books: unknown }).books = [] }],
-    ['a look that does not exist', 'the look in a series is not what it should be', (d, { s }) => { d.series[s]!.look = 'plaid' }],
+    ['a look that does not exist', 'the look', (d, { s }) => { d.series[s]!.look = 'plaid' }],
     ['no order of the shelf', 'the order of the shelf is missing', (d) => { delete d.shelf }],
-  ])('%s: the whole file is refused, with the reason', async (_, why, change) => {
+  ])('%s: keep each readable record', async (name, why, change) => {
     const m = await made()
     const f = await files(await makeBackup())
     const all = JSON.parse(strFromU8(f['backup.json']!)) as { doc: Raw }
     change(all.doc, m)
     const bad = new Blob([zipSync({ ...f, 'backup.json': strToU8(JSON.stringify(all)) }) as Uint8Array<ArrayBuffer>])
     const before = await disk()
-    const says = { ok: false, says: `Part of this backup is damaged: ${why}. Nothing was changed.` }
-    expect(await restoreBackup(bad, never)).toEqual(says)
-    await flush()
-    expect(await disk()).toEqual(before)
+    if (why.endsWith('is missing')) {
+      const says = { ok: false, says: `Part of this backup is damaged: ${why}. Nothing was changed.` }
+      expect(await restoreBackup(bad, never)).toEqual(says)
+      expect(await disk()).toEqual(before)
+      await deleteEverything()
+      expect(await restoreBackup(bad, never)).toEqual(says)
+      expect(doc().shelf).toEqual([])
+      return
+    }
+    if (why) {
+      const no = answers(false)
+      expect(await restoreBackup(bad, no.ask)).toEqual({ ok: false, says: 'Nothing was changed.' })
+      expect(no.asked[0]?.more.join()).toContain(why)
+      expect(await disk()).toEqual(before)
+    } else expect(await restoreBackup(bad, never)).toEqual({ ok: true, books: 2 })
     await deleteEverything()
-    expect(await restoreBackup(bad, never)).toEqual(says)
-    expect(doc().shelf).toEqual([])
+    const result = await restoreBackup(bad)
+    expect(result.ok).toBe(true)
+    if (why) expect(result.ok && result.notes?.join()).toContain(why)
+    else expect(result).toEqual({ ok: true, books: 2 })
+    if (name === 'no books at all') return expect(doc().shelf).toEqual([])
+    expect(doc().books[m.b]?.hasText).toBe(true)
+    expect(doc().shelf).toEqual([m.s])
+    if (why === 'the list of posts') return expect(doc().books[m.a]).toBeUndefined()
+    expect(doc().series[m.s]?.bookIds).toEqual([m.a, m.b])
+    expect(!!doc().lines[m.l]).toBe(why !== 'the text')
+    expect(!!doc().pieces[m.p]).toBe(!why || why === 'the look')
   })
 
   test('settings of the wrong kind too', async () => {
@@ -578,7 +602,10 @@ describe('values of the wrong kind in the list of records', () => {
     const f = await files(await makeBackup())
     const all = JSON.parse(strFromU8(f['backup.json']!)) as { settings: Record<string, unknown> }
     all.settings.website = 7
-    expect(await restoreBackup(new Blob([zipSync({ ...f, 'backup.json': strToU8(JSON.stringify(all)) }) as Uint8Array<ArrayBuffer>]), never)).toEqual({ ok: false, says: 'Part of this backup is damaged: the website in the settings is not what it should be. Nothing was changed.' })
+    const yes = answers(true)
+    const result = await restoreBackup(new Blob([zipSync({ ...f, 'backup.json': strToU8(JSON.stringify(all)) }) as Uint8Array<ArrayBuffer>]), yes.ask)
+    expect(result).toEqual({ ok: true, books: 2, notes: yes.asked[0]!.more })
+    expect(yes.asked[0]?.more.join()).toContain('settings')
     expect(state().settings.website).toBe('https://example.com')
   })
 })

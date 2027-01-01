@@ -9,7 +9,7 @@ export async function saveBackup(): Promise<void> {
   try {
     const missing: string[] = []
     saveFile(await makeBackup((what) => missing.push(what)), `pullquill-backup-${today()}.zip`)
-    if (missing.length) toast(`This backup is not complete: ${missing.join(' and ')} could not be read from this browser. Keep your own copy of the file.`, { bad: true })
+    if (missing.length) toast(`This backup is not complete. Check what won’t come back: ${missing.join('; ')}. Keep the originals.`, { bad: true })
     else toast('Your browser is saving the backup. Check your downloads.')
   } catch {
     toast('No backup was made. Keep this tab open. Check browser storage and try again.', { bad: true })
@@ -51,7 +51,7 @@ export function BackupButtons() {
         <Dialog title={ask.made ? `Restore the backup from ${ask.made}?` : 'Restore this backup?'} onClose={() => answer(false)}>
           {ask.titles.length > 0 && <p>{ask.titles.map((t) => `“${t}”`).join(' and ')} here {ask.titles.length === 1 ? 'is' : 'are'} not the same as in this backup. Later marks stay. Later posts and captions go.</p>}
           {ask.more.map((m) => <p style={{ overflowWrap: 'anywhere' }} key={m}>{m}</p>)}
-          <p>Undo brings back what’s here now.</p>
+          <p>Undo brings back what’s here now. Use it before reloading or saving in another tab.</p>
           <div className="row"><Button main onClick={() => answer(false)}>Keep what is here</Button><Button onClick={() => answer(true)}>Go back to the backup</Button></div>
         </Dialog>
       )}

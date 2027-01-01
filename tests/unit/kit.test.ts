@@ -1248,6 +1248,8 @@ describe('saved work', () => {
       ['another zip', new Blob([zipSync({ 'a.txt': strToU8('x') }) as Uint8Array<ArrayBuffer>])],
       ['newer', edit((j) => { (j as Record<string, unknown>).schema = 99 })],
       ['no doc', edit((j) => { delete j.doc })],
+    ]
+    const loose: [string, Blob][] = [
       ['lost series', edit((j) => { (j as unknown as { doc: Doc }).doc.series = {} })],
       ['odd id', edit((j) => { (j as unknown as { doc: Doc }).doc.lines['../x'] = {} as Line })],
     ]
@@ -1257,6 +1259,17 @@ describe('saved work', () => {
       expect(!r.ok && r.says.length, name).toBeGreaterThan(20)
     }
     expect(useStore.getState().doc).toBe(before)
+    for (const [name, blob] of loose) {
+      let question = ''
+      expect(await restoreBackup(blob, async (_, more) => { question = more.join(' '); return false })).toEqual({ ok: false, says: 'Nothing was changed.' })
+      expect(question, name).toContain('could not be matched')
+      expect(useStore.getState().doc).toEqual(before)
+      await deleteEverything()
+      expect(await restoreBackup(blob)).toMatchObject({ ok: true, books: 1, notes: [question] })
+      expect(Object.values(useStore.getState().doc.lines).map((l) => l.words)).toEqual(['I never left.'])
+      expect(useStore.getState().doc.shelf).toHaveLength(1)
+      await restoreBackup(new Blob([zipSync(good) as Uint8Array<ArrayBuffer>]))
+    }
   })
 })
 

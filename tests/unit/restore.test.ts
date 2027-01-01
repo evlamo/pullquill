@@ -73,7 +73,7 @@ describe('breaks set by hand', () => {
     expect(doc().pieces[p]!.breaks).toEqual({ [l]: [2] })
   })
 
-  test('breaks that make no sense: the whole file is refused, with the reason', async () => {
+  test('breaks that make no sense cost only that post, with the reason', async () => {
     const { l, p } = await post([4])
     const good = await makeBackup()
     const before = copy(doc())
@@ -83,8 +83,15 @@ describe('breaks set by hand', () => {
     ]
     for (const [name, breaks] of tries) {
       const file = await edited(good, (d) => { (d.pieces[p] as unknown as Record<string, unknown>).breaks = breaks })
-      expect(await restoreBackup(file, never), name).toEqual({ ok: false, says: `Part of this backup is damaged: the breaks in a post ${breaks === undefined ? 'are missing' : 'are not what they should be'}. Nothing was changed.` })
+      const no = answers(false)
+      expect(await restoreBackup(file, no.ask), name).toEqual({ ok: false, says: 'Nothing was changed.' })
+      expect(no.asked[0]?.more.join()).toContain('the breaks')
       expect(copy(doc()), name).toEqual(before)
+      await deleteEverything()
+      expect(await restoreBackup(file)).toMatchObject({ ok: true, books: 1, notes: no.asked[0]!.more })
+      expect(doc().pieces[p]).toBeUndefined()
+      expect(doc().lines[l]).toEqual(before.lines[l])
+      await restoreBackup(good)
     }
   })
 
@@ -426,7 +433,9 @@ describe('the browser no longer has a manuscript', () => {
   test('restoring it in an empty browser names it, and a backup made there does too', async () => {
     const { a, b, l, file } = await lose()
     await deleteEverything()
-    expect(await restoreBackup(file, never)).toEqual({ ok: true, books: 1, notes: [LOST] })
+    const yes = answers(true)
+    expect(await restoreBackup(file, yes.ask)).toEqual({ ok: true, books: 1, notes: [LOST] })
+    expect(yes.asked[0]?.more.join()).toContain('Second Lamp')
     expect((await loadText(a))!.text).toContain('Ines counted')
     expect(doc().lines[l]!.words).toBe('Tomas counted 3 lamps that night.')
     expect(doc().books[b]!.hasText).toBe(false)

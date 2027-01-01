@@ -1,0 +1,102 @@
+import type { BookText } from '../text/types.ts'
+import { DEFAULT_LOOK, titleOf, type BookRec, type Doc, type Line } from './model.ts'
+
+export const brief = (s: string): string => s.length > 40 ? `${s.slice(0, 39)}…` : s
+export const title = (b: BookRec): string => `“${brief(titleOf(b))}”`
+
+/** One rule for opening storage, reading a file and combining shelves. Do not edit Undo's records in place. */
+export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookText>): Doc {
+  const series = { ...d.series }, books = { ...d.books }, lines = { ...d.lines }, pieces = { ...d.pieces }
+  for (const s of Object.values(series)) {
+    const bookIds = [...new Set(s.bookIds)].filter((id) => books[id]?.seriesId === s.id)
+    if (bookIds.length !== s.bookIds.length) series[s.id] = { ...s, bookIds }
+  }
+  for (const b of Object.values(books)) {
+    const s = series[b.seriesId]
+    if (!s) {
+      series[b.seriesId] = { id: b.seriesId, name: '', look: 'marked', settings: { ...DEFAULT_LOOK }, endCard: true, bookIds: [b.id] }
+      issues.push(`the series of ${title(b)} (default look used)`)
+    } else if (!s.bookIds.includes(b.id)) series[s.id] = { ...s, bookIds: [...s.bookIds, b.id] }
+  }
+  const shelf = [...new Set([...d.shelf, ...Object.keys(series)])].filter((id) => series[id])
+  const pages = new Map<string, string>()
+  for (const l of Object.values(lines)) {
+    const b = books[l.bookId]
+    if (!b || (l.source === 'book' && !l.words)) {
+      issues.push(`a mark ${b ? `in ${title(b)}` : `“${brief(l.words)}”`} (left out)`)
+      delete lines[l.id]
+      continue
+    }
+    const t = texts?.get(b.id)
+    if (!t || l.source !== 'book' || l.was || l.end <= l.start) continue
+    if (!pages.has(b.id)) pages.set(b.id, t.paras.map((p) => p.t).join('\n'))
+    if (pages.get(b.id)!.slice(l.start, l.end) !== l.words) {
+      lines[l.id] = { ...l, near: l.near ?? l.start, start: 0, end: 0 }
+      issues.push(`“${brief(l.words)}” in ${title(b)} (kept as marked)`)
+    }
+  }
+  for (const b of Object.values(books)) {
+    const pieceIds = [...new Set(b.pieceIds)].filter((id) => {
+      if (pieces[id]?.bookId === b.id) return true
+      issues.push(`a post in ${title(b)} (left out)`)
+      return false
+    })
+    if (pieceIds.length !== b.pieceIds.length) books[b.id] = { ...b, pieceIds }
+  }
+  for (const p of Object.values(pieces)) {
+    const b = books[p.bookId]
+    if (!b) {
+      issues.push(`a post without a book (left out)`)
+      delete pieces[p.id]
+      continue
+    }
+    const lineIds = [...new Set(p.lineIds)].filter((id) => {
+      const l = lines[id]
+      return l && (l.bookId === b.id || (p.kind === 'seriesLines' && books[l.bookId]?.seriesId === b.seriesId))
+    })
+    const listed = b.pieceIds.includes(p.id)
+    const draft = !listed && (p.id.startsWith('draft-') || p.place !== undefined)
+    const name = `a ${p.format} in ${title(b)}`
+    if ((p.kind === 'line' && lineIds.length !== 1) || (!draft && !lineIds.length && (p.kind === 'scene' || p.kind === 'seriesLines'))) {
+      delete pieces[p.id]
+      if (listed) books[b.id] = { ...b, pieceIds: b.pieceIds.filter((id) => id !== p.id) }
+      // A post cannot stand without its quotation. Its author may still need the caption.
+      const saved = [p.caption, p.hook, ...p.tropes ?? []].filter((s): s is string => !!s)
+      for (const [i, words] of saved.entries()) {
+        const base = `saved-${i}-${p.id}`.slice(0, 65)
+        let id = base, n = 0
+        while (lines[id]) id = `${base}-${++n}`
+        lines[id] = { id, words, bookId: b.id, source: 'own', start: 0, end: 0, quotes: 'auto', createdAt: p.madeAt ?? 0 }
+      }
+      issues.push(`${name} (left out${saved.length ? ', written words kept in Lines' : ''})`)
+      continue
+    }
+    if (lineIds.length !== p.lineIds.length) {
+      pieces[p.id] = { ...p, lineIds }
+      if (lineIds.length !== new Set(p.lineIds).size) issues.push(`a line from ${name} (left out)`)
+    }
+    if (!listed && !draft) {
+      books[b.id] = { ...b, pieceIds: [...b.pieceIds, p.id] }
+      issues.push(`${name} (added at the end of the set)`)
+    }
+  }
+  return { series, books, lines, pieces, shelf }
+}
+
+/** Old files have no edition check. Look for positive evidence of another book, not just a stale mark. */
+export function crossedTexts(doc: Doc, texts: Map<string, BookText>): Set<string> {
+  const pages = new Map([...texts].map(([id, t]) => [id, t.paras.map((p) => p.t).join('\n')]))
+  const marks = Object.values(doc.lines).filter((l) => l.source === 'book' && !l.was && l.end > l.start)
+  const fits = (l: Line, text: string) => text.slice(l.start, l.end) === l.words
+  const crossed = new Set<string>()
+  for (const [id, text] of pages) {
+    const own = marks.filter((l) => l.bookId === id)
+    if (!own.length || own.some((l) => fits(l, text))) continue
+    for (const [other, page] of pages) {
+      if (id === other) continue
+      const foreign = marks.some((l) => l.bookId === other && fits(l, text))
+      if (foreign && (text === page || own.some((l) => fits(l, page)))) crossed.add(id)
+    }
+  }
+  return crossed
+}

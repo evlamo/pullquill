@@ -107,7 +107,7 @@ test('a failed first read cannot make an empty safety copy or clear the warning'
   expect(main(await unzip(await backup.makeBackup())).texts).toHaveLength(1)
 })
 
-test.each(['cross', 'missing', 'unlisted', 'swapped', 'edition', 'orphan', 'covers', 'texts', 'offset'])('refuses a broken link: %s', async (kind) => {
+test.each(['cross', 'missing', 'unlisted', 'swapped', 'edition', 'orphan', 'covers', 'texts', 'offset'])('keeps the rest and explains a broken link: %s', async (kind) => {
   const a = await add('Lake'), b = await add('Brook')
   const f = await unzip(await makeBackup()), j = main(f)
   const p = j.doc.pieces[a.post]!
@@ -121,7 +121,27 @@ test.each(['cross', 'missing', 'unlisted', 'swapped', 'edition', 'orphan', 'cove
   if (kind === 'texts') j.texts.push('gone')
   if (kind === 'offset') j.doc.lines[a.line]!.start++
   f['backup.json'] = strToU8(JSON.stringify(j))
-  expect(await restoreBackup(repack(f))).toMatchObject({ ok: false, says: expect.stringMatching(/Nothing was changed/) })
+  await deleteEverything()
+  let question = ''
+  const result = await restoreBackup(repack(f), async (_, more) => { question = more.join(' '); return true })
+  expect(result.ok).toBe(true)
+  expect(doc().pieces[b.post]).toEqual(j.doc.pieces[b.post])
+  expect(doc().books[b.id]?.hasText).toBe(true)
+  if (kind === 'covers' || kind === 'texts') {
+    // A stale entry in a list of files, with no book or file, costs the author nothing.
+    expect(question).toBe('')
+    expect(doc().books[a.id]?.hasText).toBe(true)
+    return
+  }
+  expect(question).toContain('Lake')
+  expect(result.ok && result.notes?.join(' ')).toContain('Lake')
+  if (kind === 'cross' || kind === 'missing' || kind === 'orphan') {
+    expect(doc().pieces[a.post]).toBeUndefined()
+    expect(doc().books[a.id]?.pieceIds).toEqual([])
+  }
+  if (kind === 'unlisted') expect(doc().books[a.id]?.pieceIds).toEqual([a.post])
+  if (kind === 'offset') expect(doc().lines[a.line]).toMatchObject({ start: 0, end: 0, words: j.doc.lines[a.line]!.words })
+  if (kind === 'swapped' || kind === 'edition') expect(doc().books[a.id]?.hasText).toBe(false)
 })
 
 test('missing is not damaged', async () => {
@@ -207,4 +227,63 @@ test('a large file may be a backup, even if it cannot be opened', async () => {
   const file = new Blob()
   Object.defineProperty(file, 'size', { value: 501 * 1024 * 1024 })
   expect(await restoreBackup(file)).toMatchObject({ ok: false, says: expect.stringMatching(/500 MB.*not opened/) })
+})
+
+test.each(['deleted', 'moved', 'scene'])('a post keeps its caption and remaining line: %s', async (way) => {
+  const a = await add('Lake'), b = await add('Brook')
+  const f = await unzip(await makeBackup()), j = main(f)
+  Object.assign(j.doc.pieces[a.post]!, { caption: 'Still here', kind: way === 'scene' ? 'scene' : 'seriesLines', lineIds: [a.line, way === 'moved' ? b.line : 'gone'] })
+  f['backup.json'] = strToU8(JSON.stringify(j))
+  await deleteEverything()
+  let question = ''
+  const result = await restoreBackup(repack(f), async (_, more) => { question = more.join(' '); return true })
+  expect(result).toMatchObject({ ok: true, books: 2, notes: [expect.stringContaining('Lake')] })
+  expect(question).toBe(result.ok && result.notes?.join(' '))
+  expect(doc().pieces[a.post]).toMatchObject({ lineIds: [a.line], caption: 'Still here' })
+})
+
+test('on opening an old shelf, an unlisted post comes last, once, with notice', async () => {
+  const a = await add('Lake')
+  const b = doc().books[a.id]!
+  const d = await db()
+  await d.put('books', { ...b, pieceIds: [] }, b.id)
+  const tab = await fresh()
+  expect(tab.useStore.getState().doc.books[b.id]?.pieceIds).toEqual([a.post])
+  expect(tab.useStore.getState().toast?.text).toContain('Lake')
+  expect((await d.get('books', b.id))?.pieceIds).toEqual([a.post])
+  expect(main(await unzip(await tab.makeBackup())).doc.books[b.id]?.pieceIds).toEqual([a.post])
+})
+
+test('a bad picture in the finished ZIP is named on the page and inside it', async () => {
+  const { id } = await add('Brook')
+  await putCover('bad', new Blob(['not a picture']))
+  editBook(id, { cover: 'bad' })
+  const missing: string[] = []
+  const f = await unzip(await makeBackup((x) => missing.push(x)))
+  expect(missing).toEqual(['the cover of “Brook”'])
+  expect(strFromU8(f['READ-ME.txt']!)).toContain(missing[0])
+})
+
+test.each(['marks', 'posts', 'old texts'])('swapped %s never move the words under another title', async (way) => {
+  const a = await add('Lake'), b = await add('Brook')
+  const f = await unzip(await makeBackup()), j = main(f)
+  if (way === 'old texts') {
+    Reflect.deleteProperty(j, 'checks')
+    Reflect.deleteProperty(j, 'owners')
+    const x = `texts/${a.id}.json`, y = `texts/${b.id}.json`
+    ;[f[x], f[y]] = [f[y]!, f[x]!]
+  } else for (const [x, y] of [[a, b], [b, a]] as const) {
+    if (way === 'marks') j.doc.lines[x.line]!.bookId = y.id
+    else j.doc.pieces[x.post]!.bookId = y.id
+  }
+  f['backup.json'] = strToU8(JSON.stringify(j))
+  await deleteEverything()
+  const result = await restoreBackup(repack(f))
+  expect(result.ok && result.notes?.join(' ')).toMatch(/Lake/)
+  expect(result.ok && result.notes?.join(' ')).toMatch(/Brook/)
+  for (const x of [a, b]) {
+    expect(doc().books[x.id]?.hasText).toBe(way !== 'old texts')
+    expect(doc().lines[x.line]?.bookId ?? x.id).toBe(x.id)
+    expect(doc().pieces[x.post]?.bookId ?? x.id).toBe(x.id)
+  }
 })

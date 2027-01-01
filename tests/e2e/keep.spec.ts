@@ -87,6 +87,8 @@ test('a backup without one manuscript brings back the other books, names that on
   const fresh = await context.newPage()
   await fresh.goto('#/shelf')
   await fresh.getByLabel('Choose a backup').setInputFiles({ name: 'b.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync(files)) })
+  await expect(fresh.getByRole('dialog')).toContainText('The manuscript of “The Keeper’s Light” is not whole in this backup.')
+  await fresh.getByRole('button', { name: 'Go back to the backup' }).click()
   await expect(fresh.getByRole('alert')).toHaveText('1 book restored. The manuscript of “The Keeper’s Light” is not whole in this backup. Its marks and captions are back. Open the book and add the file again.')
   await expect(fresh.locator('.book-row')).toHaveCount(2)
   await expect(fresh.locator('.book-row').filter({ hasText: 'The Keeper’s Light' })).toContainText('No manuscript, 1 line')
@@ -167,7 +169,7 @@ test('a manuscript that did not fit keeps the warning up, and a restart names it
   await expect(page.locator('.book-row')).toContainText('No manuscript, 1 line')
   await sound(page, 'a manuscript that was not kept')
   const file = unzipSync(await bytesOf(await download(page, 'Back up')))
-  await expect(page.getByText('This backup is not complete: the manuscript of “The Keeper’s Light” could not be read from this browser.')).toBeVisible()
+  await expect(page.getByText('This backup is not complete. Check what won’t come back: the manuscript of “The Keeper’s Light”. Keep the originals.')).toBeVisible()
   expect(strFromU8(file['READ-ME.txt']!)).toContain('Not in this backup: the manuscript of “The Keeper’s Light”.')
 })
 
