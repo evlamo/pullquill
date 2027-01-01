@@ -1,4 +1,5 @@
 import { Unzip, UnzipInflate, UnzipPassThrough } from 'fflate'
+import { crc32, sumsOf } from './crc.ts'
 import { OpenError } from './types.ts'
 
 export const MAX_FILE = 50 * 1024 * 1024
@@ -42,6 +43,17 @@ export function unpack(bytes: Uint8Array, want: (name: string) => boolean): Map<
     failure = e
   }
   if (tooBig) throw new OpenError('This file unpacks to more than 200 MB, so it was not opened. Try a version without pictures.')
+  // A list at the end that is missing, or a part that changed since it was packed, means other words than the author wrote.
+  const sums = sumsOf(bytes)
+  if (!sums) failure ??= new Error('no list')
+  for (const [name, sum] of sums ?? []) {
+    if (!want(name) || name.endsWith('/')) continue
+    const data = files.get(name)
+    if (data && crc32(data) === sum) continue
+    // A picture that is not whole is left out. The words do not need it.
+    if (/\.(?:jpe?g|png)$/i.test(name)) files.delete(name)
+    else failure ??= new Error(name)
+  }
   if (failure || !entries) throw new OpenError('This file is damaged and could not be read. Try saving or exporting it again.')
   return files
 }
