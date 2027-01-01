@@ -11,7 +11,7 @@ This version is about not losing work and not posting a spoiler by accident. Wor
 - One missing or damaged manuscript no longer stops a whole backup from being restored. Every whole book comes back, and a note names the one that is not whole. A book that is already on your shelf then stays as it is, with its look and its series.
 - A backup with a card split by hand, or with a break moved or removed, can be restored. Before, it was refused. Backups made by version 1.1.1 with such a break can be restored too.
 - If the browser no longer has a manuscript when a backup is made, that is said at once and again when you restore. Such a backup never takes the place of a book that has its manuscript here.
-- Captions and lines of more than 10,000 characters come back from a backup whole.
+- Captions and lines of up to 50,000 characters come back from a backup whole. Before, some were cut at 10,000.
 - **Undo** after deleting a book stores its manuscript again, also when a second tab was open.
 - The warning about full storage stays until the text that did not fit is stored. If a manuscript was never stored, you are told at the next start which book it is.
 - A late line is still asked about after you retype it, paste it in your own words, bring in a new edition, or add a book to its series.
