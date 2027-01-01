@@ -7,6 +7,15 @@ import { APP, bytesOf, download, expect, isPhone, mark, openChapter, openFile, s
 
 const LINE = '“I left you every word I had. You never opened the letter.”'
 
+test('before updating, back up and close other tabs', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {}, register: async () => ({ waiting: {}, addEventListener() {} }) } })
+  })
+  await page.goto('#/shelf')
+  await expect(page.locator('.alarm.calm')).toContainText('Back up and close other Pullquill tabs first.')
+  await expect(page.getByRole('button', { name: 'Use it now' })).toBeVisible()
+})
+
 test('the first screen says it costs nothing', async ({ page }) => {
   await page.goto('')
   await expect(page.getByText('Free, no account, no watermark.')).toBeInViewport({ ratio: 1 })

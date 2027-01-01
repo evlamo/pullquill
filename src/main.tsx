@@ -78,7 +78,7 @@ function App() {
           <Button onClick={() => void saveBackup()}>Back up now</Button>
         </div>
       )}
-      {update && !making && <div className="alarm calm" role="status"><p>A new version of Pullquill is ready.</p><Button onClick={takeOver}>Use it now</Button></div>}
+      {update && !making && <div className="alarm calm" role="status"><p>A new version of Pullquill is ready. Back up and close other Pullquill tabs first.</p><Button onClick={takeOver}>Use it now</Button></div>}
       <Suspense fallback={<Loading />}>{screen}</Suspense>
       {!m && <footer className="foot"><p>No AI reads your book, picks your words or makes your pictures.</p><p>Everything stays in this browser. There are no accounts.</p></footer>}
       {working && !m && <Suspense fallback={null}><JobBar /></Suspense>}
