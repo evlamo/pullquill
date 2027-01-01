@@ -2,9 +2,9 @@
 
 What changed in Pullquill, newest first.
 
-## 1.1.2, December 30, 2026
+## 1.1.2
 
-This version is about not losing work and not posting a spoiler by accident. Work saved by earlier versions, and their backups, open as before.
+Before updating from 1.1.1, back up and close other Pullquill tabs. An old tab can still overwrite settings or remove files needed for Undo.
 
 ### Fixed
 
@@ -12,22 +12,21 @@ This version is about not losing work and not posting a spoiler by accident. Wor
 - A backup with a card split by hand, or with a break moved or removed, can be restored. Before, it was refused. Backups made by version 1.1.1 with such a break can be restored too.
 - If the browser no longer has a manuscript when a backup is made, that is said at once and again when you restore. Such a backup never takes the place of a book that has its manuscript here.
 - Captions, lines and settings come back from a backup as long as they were. Before, long ones lost their end without a word.
-- A restore is stored in one step. If the browser has no room or refuses, nothing is changed and the page says why. Before, a part of it could be stored and another part lost.
-- A manuscript or cover that changed inside the backup file, by even one letter, is found by its checksum and never takes the place of a good one. A cover that can't be drawn doesn't either. If the list of records in the file is damaged or holds something of the wrong kind, the whole file is refused.
-- **Undo** always finds the manuscript that was there. Before, a new edition after an Undo or a restore could take the place of another one in storage.
-- A Word or EPUB file that is damaged inside is refused. Before, it could open with changed words.
-- **Undo** after deleting a book brings back its manuscript and cover, also when a second tab is open or the tab is closed right after. If a second tab is open and something is still being saved, the browser asks before the tab closes. The files of a deleted book, and older editions, stay in this browser until Pullquill is opened again with no other tab open. **Delete everything** removes them at once.
+- A restore writes all its changes together or none. If work was already confined to this tab, check the note before closing it.
+- Pullquill checks ZIP entries and the links between books, posts and lines. New backups also tie each manuscript to its book and edition. Older backups open without this last check.
+- New editions no longer take the place of texts needed by **Undo**. When a book returns, Pullquill checks its files and names any it could not recover. A mark whose words no longer match shows its own words.
+- Word and EPUB files with a bad text checksum are refused. A missing chapter in the EPUB reading order is named.
 - The warning about full storage stays until the text that did not fit is stored. If a manuscript was never stored, you are told at the next start which book it is.
 - A late line is still asked about after you retype it, paste it in your own words, bring in a new edition, or add a book to its series.
-- The ZIP of a set holds the posts as they are on the screen. Before, a post changed or removed while the files were being made went in as it was.
+- Downloads check for edits before packing a set. An unreadable manuscript or cover stops the download. Repeated edits can stop it too.
 - A post says **saved** only after its file was handed over, and only while a file made now would look the same: words, look, cover, names and credit. Posts saved with version 1.1.1 or before have no note of what was drawn, so they don't say it until you save them again.
-- Settings changed in two tabs no longer undo each other, and a backup holds the newest ones from any tab.
+- Changing one setting leaves the others alone. Backups read the stored shelf, including other tabs’ captions. An unreadable shelf no longer produces an empty safety copy.
 - Marking a suggested line no longer scrolls the list of suggestions away.
 - A Word file with tracked changes says that it was read as if you had accepted them all. The note was written before but never shown.
 
 ### Changed
 
-- Restoring a backup asks first when a book on your shelf is not the same as in the backup, and says so when its manuscript is a different one. It also names each setting and each order of books that would change, as it is here and as it is in the backup. The note afterwards has **Undo**, which brings back all of it, settings too.
+- The restore question shows the backup date when known, different manuscripts, settings and order. If another tab changes the shelf, Pullquill checks again. Use **Undo** before reloading or editing elsewhere.
 - **Paste lines** says how many lines were not read when you paste over 200, and tells you if you close it while a line still waits for an answer.
 - Notes after a download say what is known: your browser is saving the file, so check your downloads. On a phone, the note for a set says that it is a ZIP.
 - The app and the docs recommend Chrome or Edge, because Safari is not tested. In Safari and other browsers built on WebKit, the Shelf and Settings say that saved work may be cleared after 7 days without a visit.

@@ -64,6 +64,8 @@ A line you retyped or pasted in your own words keeps the place it had in the boo
 
 ## My work is gone
 
+Before updating, back up and close other Pullquill tabs. Version 1.1.1 can overwrite a setting or remove files needed for Undo. If a file is missing, open the book and add it again.
+
 Work is kept per browser, per device and per address. Check these first:
 
 1. Are you in the same browser as before, and not in a private window?
@@ -74,17 +76,17 @@ Work is kept per browser, per device and per address. Check these first:
 
 **"This browser did not keep the manuscript."** The marks and captions are there, but the text was never stored or was removed. Press the book's title and add the file again.
 
-**"This browser won't let Pullquill save."** You are probably in a private window, or the browser blocks storage. Press **Back up now** before you close the tab, then open Pullquill in a normal window and restore the backup.
+**"This browser won't let Pullquill save."** Keep this tab open and press **Back up now**. Check the download and any missing files. If no backup was made, check browser storage and try again before closing.
 
 **"This browser's storage is full."** The warning stays until everything on the screen is stored. Press **Back up now** first, and keep the tab open. Then free some disk space. Pullquill tries again with your next change.
 
 ## Backups that won't restore
 
-Restoring an old backup over newer work takes a book back to how it was then. You are asked first, and **Undo** stands in the note if it was a mistake. It works until you reload the page or change something in a second tab.
+Check the date before replacing newer posts and captions. Use **Undo** in the note before another edit or reload. If the question returns, the shelf may have changed in another tab.
 
 - **"The manuscript of … is not whole in this backup"** or **"is not in this backup."** The other books in the backup are restored. If the note says that your copy here was not changed, there is nothing to do. Otherwise the marks and captions of the named book come back. Open the book and add its file again.
-- **"This backup is not complete."** You see this when the backup is made. A manuscript or cover is not in this browser any more or could not be read. Everything else is in the file. Keep your own copy of what is named.
-- **"The cover of … is not whole in this backup."** The cover file is damaged. If you have a cover here, it stays. Otherwise add it again.
+- **"This backup is not complete."** Keep the tab open. Check `READ-ME.txt` for what is missing and keep your own copies. If storage was blocked, the file may contain only work from this tab.
+- **Cover missing or not whole.** The picture is absent or could not be read. A readable cover here stays. Otherwise add it again in **Details**.
 - **"Part of this backup is damaged"** or **"This backup is damaged, so it was not restored."** The list of your records in the file is not what Pullquill wrote. Nothing was changed. Copy the file again from where you kept it, or use an older backup.
 - **"This browser's storage is full, so the backup was not restored."** Nothing was changed. Free some disk space, then try again.
 - **"The set you download has a different use."** You chose the ZIP of posts. The backup's name begins with `pullquill-backup-`.
@@ -99,7 +101,7 @@ When a new version is ready, Pullquill shows **Use it now**. It never switches w
 
 ## "This screen stopped working"
 
-Press **Reload**. Your work is saved in the browser. If it happens again, press **Back up**, then report it.
+Recent changes may not be saved. Press **Back up** and check the file before you reload. If it happens again, please report it.
 
 ## Reporting a problem
 

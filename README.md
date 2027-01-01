@@ -8,7 +8,7 @@ Mark a line in your own novel and get a finished video of it, ready to post. Mar
 
 ## What is interesting inside
 
-- **The words can't drift.** A marked line is saved as a start and an end position, and its words are read from the book each time they are drawn. Before a file is saved, the words in the finished layout are compared with the book, and one different letter stops the save.
+- **Check the words.** Exact means the mark matches the open book. If the words changed, you see the old line and can mark it again. A mismatch in the finished layout stops that file.
 - **The video is made on your device.** Each frame is drawn on a canvas and encoded with WebCodecs, in a worker where the browser allows it. The finished file is opened again and its size, frames and length are checked.
 - **What you preview is what you get.** One drawing function takes a scene and a time in milliseconds. The preview, the pictures and the video frames all come from it.
 - **Your book stays with you.** There is no server side. The browser refuses requests from the page to any other address, and the page keeps working with the internet off.
@@ -76,9 +76,9 @@ No server receives your book. There are no accounts, statistics, tracking or coo
 
 You can check this yourself. Load the page, turn off Wi-Fi, open your manuscript, mark a line and download the video. It all works.
 
-Your manuscripts, marks and covers sit in this browser's storage. **Delete everything** in **Settings** removes them. If you delete a book or add a new edition, the old manuscript stays in storage for **Undo**, and so does the cover, until you next open Pullquill with no other tab open. The website that serves the page (GitHub Pages, for the web version) can see that your browser asked for the page, as any website can. It does not see your book.
+**Delete everything** in **Settings** clears the shelf, including old files kept for **Undo**. Close other Pullquill tabs before updating. The host sees requests for the page, not your book.
 
-A backup file contains your whole manuscript, so keep it private.
+A backup can contain your whole manuscript. Keep it private and check for missing files.
 
 ## Who should use something else
 

@@ -125,9 +125,9 @@ Pullquill does not post, schedule or remind you.
 
 ## 8. Make a backup
 
-Go to the **Shelf** and press **Back up**. You get one ZIP named `pullquill-backup-` and the date. It holds your manuscripts, marks, covers and settings, so keep it private.
+Go to the **Shelf** and press **Back up**. Look in downloads for `pullquill-backup-` and the date. Check for missing files and keep the ZIP private.
 
-To move to another browser or computer, open Pullquill there and press **Restore a backup**. Books that are only in one place are all kept. If a book is already on that shelf and is not the same as in the backup, you are asked first, and the question says what would change. **Undo** stands in the note afterwards.
+To move to another browser or computer, press **Restore a backup** there. Check the date and the books named before you agree. Later posts and captions can be replaced. Read the note for missing files. Use **Undo** before another edit or reload.
 
 Do this after every sitting. If you clear your browser's data, the backup is the only copy.
 

@@ -44,7 +44,7 @@ Shows your books, with the number of words, marked lines and pieces.
 | Series name | Type it above the books. It appears on series posts and end cards. |
 | Arrows | Move a book earlier or later. This is the order series posts use. |
 | **Details** | Opens the [book details](#book-details). |
-| Trash button | Deletes the book. **Undo** brings it back while the step is still kept. Its manuscript and cover stay in this browser until Pullquill is next opened with no other tab open. |
+| Trash button | Deletes the book. Use **Undo** before reloading. Check the note for files you need to add again. |
 | **Back up**, **Restore a backup** | See [backups](#backups). |
 | **Add the Jane Eyre sample** | Adds the two public domain sample chapters. |
 
@@ -210,7 +210,7 @@ These figures are our own cautious choice. We found no official figure that all 
 
 ## What Exact means
 
-The words, spelling, punctuation and capitals are the ones in your book, in order. They are read from the book each time, never from a stored copy. Before a file is saved, the words the drawing placed are compared with the book again. If they differ by one letter, nothing is saved.
+Exact means the mark matches the open book. If its words changed, the mark shows the old words. Mark the new passage to use it. A letter out of place in the finished layout stops that file.
 
 Five things may change, and none of them changes a word:
 
@@ -222,18 +222,18 @@ Five things may change, and none of them changes a word:
 
 ## Backups
 
-**Back up** saves `pullquill-backup-YYYY-MM-DD.zip`, with your books, marks, covers, sets and settings. If a manuscript or cover is not in this browser any more or can't be read, the backup is made without it, and a note and the `READ-ME.txt` in the file name it. The settings in it are the newest ones, also when another tab changed them.
+**Back up** asks for `pullquill-backup-YYYY-MM-DD.zip`. It reads your stored books, marks, covers, sets and settings after trying to save this tab's edits. Check the note and `READ-ME.txt` for anything missing. If no file was made, keep the tab open and try again.
 
-**Restore a backup** checks the whole file before it changes anything. If the file, or its list of records, is damaged, nothing is changed and the page says why. A manuscript or cover that is damaged is named, and the rest is restored. All of it is stored in one step: if the browser has no room, nothing is changed and the page says so. If the browser was not saving anything before, the backup opens in this tab only, and the note says that.
+**Restore a backup** checks the records and their links first. A broken link stops the restore. New backups also check that each manuscript belongs to that book and edition. Older files lack this check. A restore writes everything together or nothing. Check the note for missing files or work that is only in this tab.
 
 What restoring does to work that is already there:
 
 - Books that are not in the backup stay as they are.
 - If a book on your shelf has its look, name or order from a series that is in the backup, you are asked first, because that goes back too. The order of the books in a series and of the shelf is shown as it is and as it would be.
 - A book that is here stays as it is when its manuscript is damaged in the backup, or when the backup was made without the manuscript and your copy here has one. Its series and your settings stay too. Another book of that series goes back without the series, or comes back in a series of its own, and the note says which.
-- A book that is in both goes back to how it was in the backup, with its manuscript, cover, details, marks and posts. If the two are not the same you are asked first, and if the manuscript is a different one, the question says so. Lines you marked since then are kept and move with their words. If their words are not in the manuscript from the backup, they are named. **Undo** in the note reverses all of it.
+- For a book in both places, check the question before replacing newer posts or captions. When the manuscript changes, later marks follow their words. The question lists lines that could not be placed. Use **Undo** before reloading or editing elsewhere.
 - If a cover is damaged in the backup, the cover here stays, and the note names the book.
-- Your settings, such as the pen name for new books, are replaced by the ones in the backup. The question names each one that changes, here and in the backup, and **Undo** brings them back. If a book stayed as it is for the reason above, your settings stay too, and the note says which ones differ.
+- On a new shelf, settings come with the backup. Otherwise check the values in the question. **Undo** leaves settings you edited afterwards alone.
 
 The set ZIP you download for posting is a different file and can't be restored.
 
