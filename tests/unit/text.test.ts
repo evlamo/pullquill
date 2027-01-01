@@ -655,16 +655,18 @@ it.each(['nav', 'guide', 'stray', 'no ending', 'xht'])('opens both chapters of a
   for (const p of openManuscript('wind.epub', epub()).text.paras) if (!p.h) expect(words).toContain(p.t)
 })
 
-it.each(['reading order', 'contents only', 'only chapter'])('names an unlisted EPUB page from the %s', (way) => {
+it.each(['reading order', 'contents only', 'only chapter', 'contents without an extension'])('names an unlisted EPUB page from the %s', (way) => {
   const files = unzipSync(epub()), key = 'OEBPS/content.opf'
   let opf = new TextDecoder().decode(files[key]).replace(/<item id="c2"[^>]*\/>/, '')
-  if (way === 'contents only') opf = opf.replace('<itemref idref="c2"/>', '')
+  if (way.startsWith('contents')) opf = opf.replace('<itemref idref="c2"/>', '')
+  const path = way.endsWith('extension') ? 'harbour' : 'c2.xhtml'
+  files['OEBPS/nav.xhtml'] = strToU8(new TextDecoder().decode(files['OEBPS/nav.xhtml']).replace('c2.xhtml', path))
   if (way === 'only chapter') opf = opf.replace('<itemref idref="c1"/>', '')
   files[key] = strToU8(opf)
   const open = () => openManuscript('wind.epub', zipSync(files))
   if (way === 'only chapter') return expect(open).toThrow(/c2/)
   const book = open()
-  expect(book.notes.join()).toContain('c2.xhtml')
+  expect(book.notes.join()).toContain(path)
   expect(book.text.paras.some((p) => p.t.includes('empty'))).toBe(true)
   expect(book.text.paras.some((p) => p.t.includes('Snow fell'))).toBe(false)
 })

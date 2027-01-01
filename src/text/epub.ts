@@ -61,7 +61,7 @@ export function readEpub(bytes: Uint8Array): Opened {
   const listed = new Set([...items.values()].map((item) => item.href))
   const unknown = new Set(spine.filter((id) => id && !items.has(id)))
   for (const path of navTitles.keys()) {
-    if (!listed.has(path) && !path.includes(':') && /\.x?html?$/i.test(path)) unknown.add(path)
+    if (path && !listed.has(path) && !path.includes(':')) unknown.add(path)
   }
   const note = unknown.size ? `Not in this EPUB’s file list: ${[...unknown].map((id) => `“${id}”`).join(', ')}. Check for missing chapters.` : ''
   const paras: Para[] = []
@@ -121,12 +121,14 @@ function readNav(files: Map<string, Uint8Array>, items: Map<string, { href: stri
         if (t === 'a' && isNav) { href = a('href') ?? ''; label = '' }
         if (t === 'navpoint') label = ''
         if (t === 'content') {
-          const target = resolvePath(dir, a('src') ?? '')
+          const src = a('src') ?? ''
+          if (!src || src.startsWith('#')) return
+          const target = resolvePath(dir, src)
           if (label.trim() && !out.has(target)) out.set(target, label.trim())
         }
       },
       close(n) {
-        if (local(n) !== 'a' || !isNav) return
+        if (local(n) !== 'a' || !isNav || !href || href.startsWith('#')) return
         const target = resolvePath(dir, href)
         if (label.trim() && !out.has(target)) out.set(target, label.trim())
       },
