@@ -56,10 +56,17 @@ export function readEpub(bytes: Uint8Array): Opened {
     }
   }
 
+  // A broken reference might be a stray, not a chapter. Name what the file
+  // tells us, without guessing a reading position or rejecting the other pages.
+  const listed = new Set([...items.values()].map((item) => item.href))
+  const unknown = new Set(spine.filter((id) => id && !items.has(id)))
+  for (const path of navTitles.keys()) {
+    if (!listed.has(path) && !path.includes(':') && /\.x?html?$/i.test(path)) unknown.add(path)
+  }
+  const note = unknown.size ? `Not in this EPUB’s file list: ${[...unknown].map((id) => `“${id}”`).join(', ')}. Check for missing chapters.` : ''
   const paras: Para[] = []
   for (const id of spine) {
     const item = items.get(id)
-    // A stray reference has no file of its own. Only a listed story page is required.
     if (!item || item.props.split(/\s+/).includes('nav') || skipHrefs.has(item.href) || !/html|xml/.test(item.type) || item.type.startsWith('image/')) continue
     if (!files.get(item.href)?.length) throw new OpenError(`This EPUB is missing “${item.href || id}” from its reading order. Export it again, then open the new file.`)
     const page = readPage(utf8(files.get(item.href)), italicClasses)
@@ -73,7 +80,7 @@ export function readEpub(bytes: Uint8Array): Opened {
     if (!page.paras.some((p) => p.h) && navTitle) paras.push({ t: navTitle, h: true })
     paras.push(...page.paras)
   }
-  if (!paras.length) throw new OpenError('No story text was found in this EPUB.')
+  if (!paras.length) throw new OpenError(note || 'No story text was found in this EPUB.')
 
   const coverItem = items.get(coverId) ?? [...items.values()].find((i) => i.props.includes('cover-image'))
   const cover = coverItem && /^image\/(?:jpeg|png)$/.test(coverItem.type) ? files.get(coverItem.href) : undefined
@@ -83,7 +90,7 @@ export function readEpub(bytes: Uint8Array): Opened {
     title: title || top.title,
     author: author || top.author,
     cover: cover?.length ? { bytes: cover, type: coverItem!.type } : undefined,
-    notes: [],
+    notes: note ? [note] : [],
   }
 }
 
