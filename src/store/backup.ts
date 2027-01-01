@@ -7,7 +7,7 @@ import { moveLines } from './actions.ts'
 import { Moved, sameText, Taken, type Files } from './db.ts'
 import { lostText, newId, SCHEMA, titleOf, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
 import { crc32 } from '../text/crc.ts'
-import { tidyDoc, title } from './mend.ts'
+import { repairs, tidyDoc, title } from './mend.ts'
 import { APP, Bad, readBackup, textCheck, type Backup } from './read.ts'
 import { backupShelf, commitWhole, coverBlob, DEFAULTS, editionFor, flush, loadCoverUrls, plainText, refreshShelf, sameBytes, textAt, textKey, useStore, whyNot } from './store.ts'
 
@@ -137,7 +137,7 @@ async function decide(doc: Doc, backup: Backup): Promise<Plan> {
   const more: string[] = []
   const n = backup.issues.length
   if (n) {
-    const says = `${n === 1 ? '1 thing' : `${n} things`} in this backup could not be matched: ${backup.issues.join('; ')}.`
+    const says = `${n === 1 ? '1 thing' : `${n} things`} in this backup could not be matched: ${repairs(backup.issues)}.`
     more.push(says)
     notes.push(says)
   }

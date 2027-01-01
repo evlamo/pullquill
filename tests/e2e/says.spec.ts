@@ -12,6 +12,7 @@ test('before updating, back up and close other tabs', async ({ page }) => {
     Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {}, register: async () => ({ waiting: {}, addEventListener() {} }) } })
   })
   await page.goto('#/shelf')
+  await expect(page.locator('.alarm.calm')).toContainText('Keep writing in this tab only.')
   await expect(page.locator('.alarm.calm')).toContainText('Back up and close other Pullquill tabs first.')
   await expect(page.getByRole('button', { name: 'Use it now' })).toBeVisible()
 })
@@ -116,7 +117,7 @@ test('going back to an old backup is asked first, and Undo stands in the note', 
   // It would lie over the note that says what came back.
   await expect(ask).toBeVisible()
   await expect(saving).toHaveCount(0, { timeout: 300 })
-  await ask.getByRole('button', { name: 'Go back to the backup' }).click()
+  await ask.getByRole('button', { name: 'Restore backup' }).click()
   // The posts go back to how they were. A line marked since then is kept, as the question says.
   await expect(row).toContainText('2 lines, 0 pieces')
   const note = page.locator('.note').filter({ hasText: '1 book restored.' })

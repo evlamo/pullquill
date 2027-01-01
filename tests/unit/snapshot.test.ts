@@ -459,3 +459,30 @@ test('a repair refused at its second write stays in this tab until all of it fit
   expect(tab.useStore.getState().storage).toBe('ok')
   for (const x of [a, b]) expect((await d.get('books', x.id))?.pieceIds).toEqual([x.post])
 })
+
+test('twenty repairs name each book once and count the posts', async () => {
+  const d = await db()
+  for (const name of ['Brook', 'Lake']) {
+    const a = await add(name)
+    for (let i = 0; i < 10; i++) {
+      const id = `${name}-${i}`
+      await d.put('pieces', { ...doc().pieces[a.post]!, id }, id)
+    }
+  }
+  const tab = await fresh(), note = tab.useStore.getState().toast!.text
+  expect(note.length).toBeLessThan(150)
+  expect(note).toContain('20 graphics')
+  for (const name of ['Brook', 'Lake']) expect(note.split(name)).toHaveLength(2)
+})
+
+test('a short opening note points to every repair, including the last', async () => {
+  const a = await add('Brook'), d = await db()
+  for (let i = 0; i < 20; i++) {
+    const id = `mark-${i}`
+    await d.put('lines', { ...doc().lines[a.line]!, id, words: `The river at mile ${i}.` }, id)
+  }
+  const tab = await fresh(), state = tab.useStore.getState()
+  expect(state.toast?.text).toContain('Shelf under Backup')
+  expect(state.repairNote).toContain('20 lines kept as marked')
+  for (let i = 0; i < 20; i++) expect(state.repairNote).toContain(`The river at mile ${i}.`)
+})

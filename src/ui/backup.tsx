@@ -9,8 +9,11 @@ export async function saveBackup(): Promise<void> {
   try {
     const missing: string[] = []
     saveFile(await makeBackup((what) => missing.push(what)), `pullquill-backup-${today()}.zip`)
-    if (missing.length) toast(`This backup is not complete. Check what won’t come back: ${missing.join('; ')}. Keep the originals.`, { bad: true })
-    else toast('Your browser is saving the backup. Check your downloads.')
+    if (missing.length) {
+      const list = missing.join('; ')
+      const what = list.length > 110 ? `${missing.length === 1 ? '1 item' : `${missing.length} items`} listed in READ-ME.txt` : list
+      toast(`This backup is not complete. Check what won’t come back: ${what}. Keep the originals.`, { bad: true })
+    } else toast('Your browser is saving the backup. Check your downloads.')
   } catch {
     toast('No backup was made. Keep this tab open. Check browser storage and try again.', { bad: true })
   }
@@ -19,7 +22,7 @@ export async function saveBackup(): Promise<void> {
 export function BackupButtons() {
   const input = useRef<HTMLInputElement>(null)
   /** `made` is the shelf as the restore left it. After any other change Undo would take back that one, so the button goes. */
-  const [says, setSays] = useState<{ text: string; bad: boolean; made?: Doc } | null>(null)
+  const [says, setSays] = useState<{ text: string; bad: boolean; made?: Doc; count?: string } | null>(null)
   const [ask, setAsk] = useState<{ titles: string[]; more: string[]; made?: string; answer: (yes: boolean) => void } | null>(null)
   const doc = useStore((s) => s.doc)
   const answer = (yes: boolean) => { ask?.answer(yes); setAsk(null) }
@@ -32,7 +35,7 @@ export function BackupButtons() {
     if (!r.ok) return setSays({ bad: r.says !== 'Nothing was changed.', text: r.says })
     const { doc: made, storage } = useStore.getState()
     const count = storage !== 'ok' ? 'Opened in this tab only.' : r.books ? `${r.books} ${r.books === 1 ? 'book' : 'books'} restored.` : ''
-    setSays({ made, bad: !!r.notes, text: [count, ...(r.notes ?? [])].join(' ').trim() })
+    setSays({ made, count, bad: !!r.notes, text: [count, ...(r.notes ?? [])].join(' ').trim() })
   }
   return (
     <>
@@ -43,7 +46,9 @@ export function BackupButtons() {
       <input ref={input} type="file" accept=".zip,application/zip" className="hide" tabIndex={-1} aria-label="Choose a backup" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = '' }} />
       {says && (
         <div className={`note ${says.bad ? 'bad' : ''}`}>
-          <p role={says.bad ? 'alert' : 'status'}>{says.text}</p>
+          {says.text.length > 320
+            ? <details><summary>{says.count} Check the full backup note</summary><p style={{ overflowWrap: 'anywhere' }}>{says.text}</p></details>
+            : <p role={says.bad ? 'alert' : 'status'}>{says.text}</p>}
           {says.made === doc && <div className="row tight"><Button small onClick={() => { undo(); setSays(null) }}>Undo</Button></div>}
         </div>
       )}

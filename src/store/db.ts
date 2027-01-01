@@ -1,4 +1,4 @@
-import { tidyDoc } from './mend.ts'
+import { tidyDoc, type Repair } from './mend.ts'
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
 import type { BookText } from '../text/types.ts'
 import { EMPTY, SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
@@ -188,7 +188,7 @@ async function settingsOf(tx: ShelfTransaction, change?: Partial<Settings>): Pro
 }
 
 /** Read all the records together, both for a backup and for the last check before replacing them. */
-async function records(tx: ShelfTransaction, opening?: string[], forBackup = false): Promise<Shelf> {
+async function records(tx: ShelfTransaction, opening?: Repair[], forBackup = false): Promise<Shelf> {
   const table = async <T>(name: Table) => {
     const all = (await tx.objectStore(name).getAll()) as unknown as (T & { id: string })[]
     return Object.fromEntries(all.map((r) => [r.id, r])) as Record<string, T>
@@ -232,7 +232,7 @@ export function sameShelf(a: Shelf, b: Shelf): boolean {
   })
 }
 
-export async function snapshot(withFiles = false, finishUndo = false, opening?: string[]): Promise<Shelf & Files> {
+export async function snapshot(withFiles = false, finishUndo = false, opening?: Repair[]): Promise<Shelf & Files> {
   const tx = (await db()).transaction(ALL, finishUndo ? 'readwrite' : 'readonly')
   tx.done.catch(() => undefined)
   let shelf: Shelf

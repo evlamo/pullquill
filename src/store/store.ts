@@ -3,6 +3,7 @@ import { indexBook, type Book } from '../text/book.ts'
 import type { BookText } from '../text/types.ts'
 import type { VideoKind } from '../render/encode.ts'
 import { checkStorage, db, DEFAULTS, loadDoc, Moved, sameShelf, sameText, save, snapshot, Taken, wipe, withEdits, type AnyText, type Files, type Shelf } from './db.ts'
+import { repairs, type Repair } from './mend.ts'
 import { EMPTY, newId, titleOf, type Doc, type Settings } from './model.ts'
 
 /** All state. Changes to the document go through commit(), which saves and can be undone. */
@@ -15,6 +16,7 @@ interface State {
   /** Set when the browser refuses to store anything. */
   storage: 'ok' | 'blocked' | 'full'
   opening?: 'unreadable' | 'unsaved'
+  repairNote?: string
   doc: Doc
   past: Step[]
   future: Step[]
@@ -568,7 +570,7 @@ export async function refreshShelf(): Promise<void> {
 
 export async function reload(): Promise<void> {
   const before = get().doc
-  const changes: string[] = []
+  const changes: Repair[] = []
   const { doc, settings } = await snapshot(false, true, changes).catch(async (e) => {
     changes.length = 0
     const copy = await snapshot(false, false, changes)
@@ -576,7 +578,11 @@ export async function reload(): Promise<void> {
     set({ opening: 'unsaved' })
     return copy
   })
-  if (changes.length) toast(`On opening your shelf: ${changes.join('; ')}.`)
+  if (changes.length) {
+    const text = `On opening your shelf: ${repairs(changes)}.`
+    set({ repairNote: text })
+    toast(text.length <= 150 ? text : `${changes.length === 1 ? '1 repair' : `${changes.length} repairs`}. See the list on your Shelf under Backup.`)
+  }
   // Another tab, or an older version of this page, may have put another manuscript under a number this tab has in memory.
   for (const b of Object.values(doc.books)) {
     const key = textKey(b.id, b.edition)
@@ -604,7 +610,7 @@ export async function start(): Promise<void> {
       set({ opening: 'unreadable' })
       throw e
     })
-    if (get().storage === 'ok') await whenAlone(async () => {
+    if (get().opening !== 'unsaved') await whenAlone(async () => {
       alone = !!channel && !heard
       await sweep()
       await tellLost()
@@ -632,7 +638,7 @@ export async function deleteEverything(): Promise<void> {
   pictures.clear()
   blobs.clear()
   for (const u of Object.values(get().coverUrls)) URL.revokeObjectURL(u)
-  set((s) => ({ doc: EMPTY, opening: undefined, past: [], future: [], settings: DEFAULTS, coverUrls: {}, toast: staleToast(s.toast) }))
+  set((s) => ({ doc: EMPTY, opening: undefined, repairNote: undefined, past: [], future: [], settings: DEFAULTS, coverUrls: {}, toast: staleToast(s.toast) }))
   await wipe()
   channel?.postMessage('changed')
 }

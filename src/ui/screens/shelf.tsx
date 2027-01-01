@@ -12,6 +12,7 @@ import { setUi } from '../state.ts'
 export default function Shelf() {
   const doc = useStore((s) => s.doc)
   const kept = useStore((s) => s.storage === 'ok')
+  const repairNote = useStore((s) => s.repairNote)
   const unreadable = useStore((s) => s.opening === 'unreadable')
   const open = useOpener()
   const device = useDevice()
@@ -38,6 +39,7 @@ export default function Shelf() {
         <h2>Backup</h2>
         <p>Keep your backup private. It can contain manuscripts, marks, covers, posts and settings. Check the note for anything missing.</p>
         <BackupButtons />
+        {repairNote && <details><summary>Repairs on opening</summary><p style={{ overflowWrap: 'anywhere' }}>{repairNote}</p></details>}
         {all.length > 0 && !all.some((s) => s.sample) && <p><button type="button" className="link" onClick={() => void trySample()}>Add the Jane Eyre sample</button></p>}
       </section>
     </main>

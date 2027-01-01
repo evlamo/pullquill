@@ -2,13 +2,13 @@ import { strFromU8, unzipSync } from 'fflate'
 import { LOOKS } from '../looks/index.ts'
 import { crc32, sumsOf } from '../text/crc.ts'
 import type { BookText } from '../text/types.ts'
-import { brief, checkLegacy, tidyDoc, title } from './mend.ts'
+import { brief, checkLegacy, tidyDoc, title, type Repair } from './mend.ts'
 import { SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
 
 /** Check each record separately. A bad field must not cost the author another book. */
 export const APP = 'pullquill-backup'
 export interface Backup {
-  issues: string[]
+  issues: Repair[]
   doc: Doc
   settings: Partial<Settings>
   /** By book. */
@@ -43,7 +43,7 @@ export async function readBackup(file: Blob): Promise<Backup> {
   const d = isObj(raw.doc) ? raw.doc : wrong('the shelf is missing')
   if (!isObj(d.books)) wrong('the list of books is missing')
   if (!Array.isArray(d.shelf)) wrong('the order of the shelf is missing')
-  const issues: string[] = []
+  const issues: Repair[] = []
   const owners = isObj(raw.owners) ? raw.owners : {}
   const records = readShelf(d, owners, issues)
   const settings: Partial<Settings> = {}
@@ -85,7 +85,7 @@ export async function readBackup(file: Blob): Promise<Backup> {
   return { doc, issues, settings, texts, covers, missingCovers, made, listed }
 }
 
-function readShelf(d: Any, owners: Any, issues: string[]): Doc {
+function readShelf(d: Any, owners: Any, issues: Repair[]): Doc {
   const rejected = new Set<string>()
   const labels = new Map<string, BookRec>()
   const table = <T,>(v: unknown, what: string, spec: Spec, nested?: [string, Spec]): Record<string, T> => {
@@ -97,7 +97,7 @@ function readShelf(d: Any, owners: Any, issues: string[]): Doc {
       const key = owner ?? row.bookId
       const b = str(key) && labels.get(key)
       const original = owners[`title:${id}`]
-      const label = b ? ` in ${title(b)}` : str(original) ? ` “${brief(original)}”` : str(row.title) ? ` “${brief(row.title)}”` : ''
+      const label = b ? title(b) : str(original) ? `“${brief(original)}”` : str(row.title) ? `“${brief(row.title)}”` : ''
       try {
         if (!isId(id) || !isObj(o) || (row.id !== undefined && id !== row.id) || (owner !== undefined && owner !== row.bookId)) throw new Bad(what)
         if (what === 'book' && original !== undefined && original !== row.title) throw new Bad('the title')
@@ -107,7 +107,8 @@ function readShelf(d: Any, owners: Any, issues: string[]): Doc {
       } catch (e) {
         if (!(e instanceof Bad)) throw e
         if (what === 'post') rejected.add(id)
-        issues.push(`a ${what}${label} (left out${e.message === what ? '' : `: ${e.message}`})`)
+        const action = e.message === what ? 'left out' : `left out (${e.message})`
+        issues.push(label ? { kind: what, name: label, action } : `a ${what} ${action}`)
       }
     }
     return out
@@ -123,9 +124,9 @@ function readShelf(d: Any, owners: Any, issues: string[]): Doc {
   for (const [key, owner] of Object.entries(owners)) {
     const [kind, id] = key.split(':')
     if (!id || !isId(id) || !str(owner)) continue
-    if (kind === 'title' && isObj(d.books) && !Object.hasOwn(d.books, id)) issues.push(`the book “${brief(owner)}” (left out)`)
+    if (kind === 'title' && isObj(d.books) && !Object.hasOwn(d.books, id)) issues.push({ kind: 'book', name: `“${brief(owner)}”`, action: 'left out' })
     const b = labels.get(owner)
-    if (kind === 'mark' && b && isObj(d.lines) && !Object.hasOwn(d.lines, id)) issues.push(`a mark in ${title(b)} (left out)`)
+    if (kind === 'mark' && b && isObj(d.lines) && !Object.hasOwn(d.lines, id)) issues.push({ kind: 'mark', name: title(b), action: 'left out' })
   }
   const shelf = (d.shelf as unknown[]).filter(isId)
   return { series, books, lines, pieces, shelf }
