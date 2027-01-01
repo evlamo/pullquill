@@ -52,14 +52,17 @@ export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookT
       delete pieces[p.id]
       continue
     }
-    const lineIds = [...new Set(p.lineIds)].filter((id) => {
+    // A repeated turn is drawn twice. A single-line post draws only its first choice.
+    const usable = (p.kind === 'scene' ? p.lineIds : [...new Set(p.lineIds)]).filter((id) => {
       const l = lines[id]
       return l && (l.bookId === b.id || (p.kind === 'seriesLines' && books[l.bookId]?.seriesId === b.seriesId))
     })
+    const lineIds = p.kind === 'line' ? usable.slice(0, 1) : usable
     const listed = b.pieceIds.includes(p.id)
     const draft = !listed && (p.id.startsWith('draft-') || p.place !== undefined)
     const name = `a ${p.format} in ${title(b)}`
-    if ((p.kind === 'line' && lineIds.length !== 1) || (!draft && !lineIds.length && (p.kind === 'scene' || p.kind === 'seriesLines'))) {
+    // Series cards stand on their own. linesIn chooses a line for each book as marks arrive.
+    if (!lineIds.length && (p.kind === 'line' || (!draft && p.kind === 'scene'))) {
       delete pieces[p.id]
       if (listed) books[b.id] = { ...b, pieceIds: b.pieceIds.filter((id) => id !== p.id) }
       // A post cannot stand without its quotation. Its author may still need the caption.
@@ -76,7 +79,7 @@ export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookT
     }
     if (lineIds.length !== p.lineIds.length) {
       pieces[p.id] = { ...p, lineIds }
-      if (lineIds.length !== new Set(p.lineIds).size) issues.push(`a line from ${name} (left out)`)
+      if (p.kind === 'scene' && lineIds.length < p.lineIds.length) issues.push(`a line from ${name} (left out)`)
     }
     if (!listed && !draft) {
       books[b.id] = { ...b, pieceIds: [...b.pieceIds, p.id] }

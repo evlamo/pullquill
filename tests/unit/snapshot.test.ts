@@ -2,12 +2,15 @@ import 'fake-indexeddb/auto'
 import './storage.ts'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { addBook, addLine, editBook, editPiece, freshPiece, keepPiece, linePiece, moveBook, removeBook, replaceText } from '../../src/store/actions.ts'
+import { addBook, addLine, editBook, editPiece, freshPiece, keepPiece, linePiece, moveBook, removeBook, removeLine, replaceText } from '../../src/store/actions.ts'
 import { makeBackup, restoreBackup } from '../../src/store/backup.ts'
 import { db, setMeta } from '../../src/store/db.ts'
 import type { Doc } from '../../src/store/model.ts'
 import { bookOf, deleteEverything, flush, putCover, saveSettings, start, undo, useStore } from '../../src/store/store.ts'
 import { openPasted } from '../../src/text/open.ts'
+import { captionFor } from '../../src/kit/caption.ts'
+import { compose, linesIn } from '../../src/scene/compose.ts'
+import { tidyDoc } from '../../src/store/mend.ts'
 import { showLine } from '../../src/text/shown.ts'
 
 const doc = () => useStore.getState().doc
@@ -237,8 +240,14 @@ test.each(['deleted', 'moved', 'scene'])('a post keeps its caption and remaining
   await deleteEverything()
   let question = ''
   const result = await restoreBackup(repack(f), async (_, more) => { question = more.join(' '); return true })
-  expect(result).toMatchObject({ ok: true, books: 2, notes: [expect.stringContaining('Lake')] })
-  expect(question).toBe(result.ok && result.notes?.join(' '))
+  if (way === 'scene') {
+    expect(result).toMatchObject({ ok: true, books: 2, notes: [expect.stringContaining('Lake')] })
+    expect(question).toBe(result.ok && result.notes?.join(' '))
+  } else {
+    // The old series drawing already skipped the missing or moved book.
+    expect(result).toEqual({ ok: true, books: 2 })
+    expect(question).toBe('')
+  }
   expect(doc().pieces[a.post]).toMatchObject({ lineIds: [a.line], caption: 'Still here' })
 })
 
@@ -290,10 +299,10 @@ test.each(['marks', 'posts', 'old texts', 'old marks'])('swapped %s never move t
   }
 })
 
-test('the last line goes, not the hand-written caption', async () => {
+test('a conversation loses its last line, not the hand-written caption', async () => {
   const a = await add('Brook')
   const f = await unzip(await makeBackup()), j = main(f)
-  Object.assign(j.doc.pieces[a.post]!, { kind: 'seriesLines', lineIds: ['gone'], caption: 'A hundred boats.' })
+  Object.assign(j.doc.pieces[a.post]!, { kind: 'scene', lineIds: ['gone'], caption: 'A hundred boats.' })
   f['backup.json'] = strToU8(JSON.stringify(j))
   await deleteEverything()
   const result = await restoreBackup(repack(f))
@@ -372,4 +381,60 @@ test('a pair of swapped cover files costs neither book', async () => {
     expect(result.ok && result.notes?.join()).toContain(doc().books[book.id]!.title)
     expect(doc().books[book.id]!.cover).toBeUndefined()
   }
+})
+
+test.each(['video', 'carousel', 'graphic'] as const)('opening keeps what every post and draft draws: %s', async (format) => {
+  const a = await add('Lake'), b = doc().books[a.id]!
+  const other = addLine(a.id, 1, 5)
+  for (const kind of ['line', 'scene', 'trope', 'seriesOrder', 'seriesLines'] as const) {
+    for (const listed of [true, false]) {
+      const p = freshPiece(b, kind, format, kind === 'line' ? [a.line] : kind === 'scene' ? [a.line, other] : [])
+      if (listed) p.id = 'listed'
+      if (kind === 'trope') p.hook = 'One more storm.'
+      const before = { ...doc(), pieces: { ...doc().pieces, [p.id]: p }, books: { [a.id]: { ...b, pieceIds: listed ? [p.id, a.post] : [a.post] } } }
+      const issues: string[] = [], after = tidyDoc(before, issues)
+      expect(after, kind).toEqual(before)
+      expect(issues).toEqual([])
+      expect(compose(after.pieces[p.id]!, { doc: after, book: bookOf, credit: false })).toEqual(compose(p, { doc: before, book: bookOf, credit: false }))
+    }
+  }
+})
+
+test('a line draws the first usable choice and a conversation draws repeated turns', async () => {
+  const a = await add('Lake'), other = addLine(a.id, 1, 5)
+  for (const kind of ['line', 'scene'] as const) {
+    const p = { ...doc().pieces[a.post]!, kind, lineIds: [a.line, other, a.line] }
+    const before = { ...doc(), pieces: { [a.post]: p } }, after = tidyDoc(before)
+    expect(after.pieces[a.post]?.lineIds).toEqual(kind === 'line' ? [a.line] : p.lineIds)
+    expect(compose(after.pieces[a.post]!, { doc: after, book: bookOf, credit: false })).toEqual(compose(p, { doc: before, book: bookOf, credit: false }))
+  }
+})
+
+test.each(['move', 'delete', 'unmark'])('a series fills itself in, even after its only choice goes: %s', async (way) => {
+  const id = await addBook(wind('east')), b = doc().books[id]!
+  const second = await addBook(wind('west'), b.seriesId)
+  const p = keepPiece({ ...freshPiece(b, 'seriesLines', 'video', []), pace: 2, caption: 'Two winds.' })
+  const auto = keepPiece(freshPiece(b, 'seriesLines', 'carousel', []))
+  await flush()
+  const tab = await fresh()
+  expect(tab.useStore.getState().doc.pieces[p.id]).toEqual(p)
+  const other = addLine(second, 0, 8)
+  editPiece(p.id, { lineIds: [other] })
+  const line = addLine(id, 0, 8)
+  if (way === 'move') moveBook(second, null)
+  else if (way === 'delete') removeBook(second)
+  else removeLine(other)
+  expect(doc().pieces[p.id]).toEqual(p)
+  undo()
+  expect(doc().pieces[p.id]?.lineIds).toEqual([other])
+  const missing: string[] = [], file = await makeBackup((s) => missing.push(s))
+  expect(missing).toEqual([])
+  await deleteEverything()
+  expect(await restoreBackup(file)).toEqual({ ok: true, books: 2 })
+  const opened = await fresh(), d = opened.useStore.getState().doc
+  expect(d.books[id]?.pieceIds).toEqual([p.id, auto.id])
+  expect(d.pieces[p.id]).toEqual({ ...p, lineIds: [other] })
+  expect(captionFor(d.pieces[p.id]!, d, opened.bookOf)).toBe('Two winds.')
+  expect(linesIn(auto, d).map((l) => l.id)).toEqual([line, other])
+  for (const l of linesIn(auto, d)) expect(captionFor(auto, d, opened.bookOf)).toContain(showLine(l, opened.bookOf(l.bookId)).text)
 })

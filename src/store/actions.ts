@@ -366,7 +366,7 @@ export function removeLine(id: string): void {
       if (!p.lineIds.includes(id)) { pieces[p.id] = p; continue }
       const lineIds = p.lineIds.filter((l) => l !== id)
       // A conversation of one is not a conversation.
-      if (lineIds.length >= (p.kind === 'scene' ? 2 : 1) && p.kind !== 'line') { pieces[p.id] = { ...p, lineIds }; shorter += Number(inSet.has(p.id)) }
+      if (p.kind === 'seriesLines' || (lineIds.length >= (p.kind === 'scene' ? 2 : 1) && p.kind !== 'line')) { pieces[p.id] = { ...p, lineIds }; shorter += Number(inSet.has(p.id)) }
       else { dropped.add(p.id); posts += Number(inSet.has(p.id)) }
     }
     const books = dropped.size ? Object.fromEntries(Object.entries(d.books).map(([k, b]) => [k, b.pieceIds.some((x) => dropped.has(x)) ? { ...b, pieceIds: b.pieceIds.filter((x) => !dropped.has(x)) } : b])) : d.books
