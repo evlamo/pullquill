@@ -1,4 +1,4 @@
-import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb'
+import { deleteDB, openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
 import type { BookText } from '../text/types.ts'
 import { EMPTY, SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
 
@@ -59,6 +59,35 @@ export function changes(a: Doc, b: Doc): { records: Change[]; shelf: boolean } {
   return { records, shelf: a.shelf !== b.shelf }
 }
 
+function mergeOrder(was: string[], next: string[], there: string[]): string[] {
+  return [...next.filter((k) => !was.includes(k) || there.includes(k)), ...there.filter((k) => !was.includes(k) && !next.includes(k))]
+}
+
+/** Only fields actually edited by this tab replace the stored ones. */
+function mergeFields(before: object, after: unknown, stored: object) {
+  const was = before as Record<string, unknown>, next = after as Record<string, unknown>
+  const out: Record<string, unknown> = { ...stored }
+  for (const k of new Set([...Object.keys(was), ...Object.keys(next)])) {
+    if (JSON.stringify(was[k]) === JSON.stringify(next[k])) continue
+    if (k === 'pieceIds' || k === 'bookIds') out[k] = mergeOrder(was[k] as string[], next[k] as string[], out[k] as string[])
+    else if (k in next) out[k] = next[k]
+    else delete out[k]
+  }
+  return out
+}
+
+/** When a write failed, include those edits in the safety copy, not an older copy of the other records. */
+export function withEdits(was: Doc, here: Doc, there: Doc): Doc {
+  const c = changes(was, here)
+  for (const { table, id, value } of c.records) {
+    const old = was[table][id], stored = there[table][id]
+    if (!value) delete there[table][id]
+    else there[table][id] = (old && stored ? mergeFields(old, value, stored) : value) as never
+  }
+  if (c.shelf) there.shelf = mergeOrder(was.shelf, here.shelf, there.shelf)
+  return tidyDoc(there)
+}
+
 /** Manuscripts and covers by their key in storage. */
 export interface Files { texts: Map<string, BookText>; covers: Map<string, Blob> }
 /** Another manuscript is stored under this number already, by another tab. It is never written over. */
@@ -81,11 +110,9 @@ export const sameText = (a: AnyText, b: AnyText): boolean => {
 
 /**
  * Writes what changed between two states, with the files and settings that belong to it, in one transaction: all of it is
- * stored or nothing is. Gives back the settings as they are stored now. `sure` are the books that must still be there as they are.
- * `alone` says that no other tab can have changed anything. Then nothing is looked up first, so the write is handed over
- * before the tab can close.
+ * stored or nothing is. `sure` is the shelf the author agreed to replace. A solo Undo goes straight to commit before close.
  */
-export async function save(a: Doc, b: Doc, o: { files?: Files; settings?: { base: Settings; change: Partial<Settings> }; sure?: Doc['books']; alone?: boolean } = {}): Promise<Settings | undefined> {
+export async function save(a: Doc, b: Doc, o: { files?: Files; settings?: Partial<Settings>; sure?: Shelf; immediate?: boolean; onMerge?: () => void } = {}): Promise<Settings | undefined> {
   const c = changes(a, b)
   if (!c.records.length && !c.shelf && !o.files && !o.settings) return undefined
   const tx = (await db()).transaction([...OPEN, 'texts', 'covers'] as const, 'readwrite')
@@ -95,28 +122,40 @@ export async function save(a: Doc, b: Doc, o: { files?: Files; settings?: { base
   const quiet = (p: Promise<unknown>): void => { p.catch(() => undefined) }
   let all: Settings | undefined
   try {
-    if (o.sure) {
-      const plain = (x: BookRec[]) => JSON.stringify(x.sort((p, q) => (p.id < q.id ? -1 : 1)))
-      if (plain(await tx.objectStore('books').getAll()) !== plain(Object.values(o.sure))) throw new Moved()
-    }
+    if (o.sure && !sameShelf(await records(tx), o.sure)) throw new Moved()
     for (const [key, text] of o.files?.texts ?? []) {
       const there = await tx.objectStore('texts').get(key)
       if (!there) quiet(tx.objectStore('texts').put(text, key))
       else if (!sameText(there, text)) throw new Taken(key)
     }
     for (const [key, blob] of o.files?.covers ?? []) if (!(await tx.objectStore('covers').getKey(key))) quiet(tx.objectStore('covers').put(blob, key))
-    if (o.settings) {
-      all = { ...o.settings.base, ...(o.alone ? undefined : ((await tx.objectStore('meta').get('settings')) as Partial<Settings> | undefined)), ...o.settings.change }
-      quiet(tx.objectStore('meta').put(all, 'settings'))
+    // Undo must commit before the tab can close, even before a read can finish.
+    // Store only its fields. Fold them into the current settings here or on reopening.
+    if (o.settings && o.immediate) quiet(tx.objectStore('meta').put(o.settings, 'undo-settings'))
+    else if (o.settings) all = await settingsOf(tx, o.settings)
+    if (!o.immediate && !o.sure) {
+      for (const r of c.records) {
+        const was = a[r.table][r.id]
+        if (!was) continue
+        const there = await tx.objectStore(r.table).get(r.id)
+        if (!there) {
+          if (r.value) throw new Error('This record was removed in another tab.')
+          continue
+        }
+        if ('edition' in was && 'edition' in there && (there.edition !== was.edition || there.hasText !== was.hasText)) throw new Moved([r.id])
+        if (JSON.stringify(was) === JSON.stringify(there)) continue
+        if (!r.value) throw new Error('This record was changed in another tab.')
+        r.value = mergeFields(was, r.value, there)
+        o.onMerge?.()
+      }
+      if (c.shelf) {
+        const shelf = await tx.objectStore('meta').get('shelf') as string[] | undefined
+        if (shelf && JSON.stringify(a.shelf) !== JSON.stringify(shelf)) {
+          b = { ...b, shelf: mergeOrder(a.shelf, b.shelf, shelf) }
+          o.onMerge?.()
+        }
+      }
     }
-    // A tab that has not heard of a new manuscript yet never puts the old one back in its place.
-    const moved: string[] = []
-    for (const { table, id, value } of c.records) {
-      const was = table === 'books' && value && !o.alone ? a.books[id] : undefined
-      const there = was && (await tx.objectStore('books').get(id))
-      if (there && (there.edition !== was.edition || there.hasText !== was.hasText)) moved.push(id)
-    }
-    if (moved.length) throw new Moved(moved)
     for (const r of c.records) quiet(r.value === undefined ? tx.objectStore(r.table).delete(r.id) : tx.objectStore(r.table).put(r.value as never, r.id))
     if (c.shelf) quiet(tx.objectStore('meta').put(b.shelf, 'shelf'))
     // Said outright, so the browser finishes it even when the tab is closed right now.
@@ -126,19 +165,81 @@ export async function save(a: Doc, b: Doc, o: { files?: Files; settings?: { base
     throw e
   }
   await done
+  if (o.settings && o.immediate) return (await snapshot(false, true)).settings
   return all
 }
 
-export async function loadDoc(): Promise<Doc> {
-  const d = await db()
-  const tx = d.transaction(OPEN)
+const ALL = [...OPEN, 'texts', 'covers'] as const
+export const DEFAULTS: Settings = { id: 'settings', pen: '', website: '', note: '', textSize: 1, overlay: false, credit: false }
+export interface Shelf { doc: Doc; settings: Settings }
+
+type ShelfTransaction = IDBPTransaction<Shape, typeof ALL, 'readonly' | 'readwrite'>
+
+async function settingsOf(tx: ShelfTransaction, change?: Partial<Settings>): Promise<Settings> {
+  const meta = tx.objectStore('meta')
+  const [stored, undo] = await Promise.all([meta.get('settings'), meta.get('undo-settings')]) as (Partial<Settings> | undefined)[]
+  const settings = { ...DEFAULTS, ...stored, ...undo, ...change }
+  if (tx.mode === 'readwrite' && meta.put && meta.delete) {
+    if (change || undo) await meta.put(settings, 'settings')
+    if (undo) await meta.delete('undo-settings')
+  }
+  return settings
+}
+
+/** Read all the records together, both for a backup and for the last check before replacing them. */
+async function records(tx: ShelfTransaction): Promise<Shelf> {
   const table = async <T>(name: Table) => {
     const all = (await tx.objectStore(name).getAll()) as unknown as (T & { id: string })[]
     return Object.fromEntries(all.map((r) => [r.id, r])) as Record<string, T>
   }
-  const [series, books, lines, pieces, shelf] = await Promise.all([table<Series>('series'), table<BookRec>('books'), table<Line>('lines'), table<Piece>('pieces'), tx.objectStore('meta').get('shelf')])
-  return tidyDoc({ series, books, lines, pieces, shelf: (shelf as string[] | undefined) ?? EMPTY.shelf })
+  const meta = async (key: string) => tx.objectStore('meta').get(key)
+  const [series, books, lines, pieces, shelf, settings] = await Promise.all([table<Series>('series'), table<BookRec>('books'), table<Line>('lines'), table<Piece>('pieces'), meta('shelf'), settingsOf(tx)])
+  const doc = tidyDoc({ series, books, lines, pieces, shelf: (shelf as string[] | undefined) ?? EMPTY.shelf })
+  return { doc, settings }
 }
+
+export function sameShelf(a: Shelf, b: Shelf): boolean {
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y)
+  return same(a.doc.shelf, b.doc.shelf) && same(a.settings, b.settings) && TABLES.every((t) => {
+    const ids = Object.keys(a.doc[t])
+    return ids.length === Object.keys(b.doc[t]).length && ids.every((id) => same(a.doc[t][id], b.doc[t][id]))
+  })
+}
+
+export async function snapshot(withFiles = false, finishUndo = false): Promise<Shelf & Files> {
+  const tx = (await db()).transaction(ALL, finishUndo ? 'readwrite' : 'readonly')
+  tx.done.catch(() => undefined)
+  const shelf = await records(tx)
+  const files: Files = { texts: new Map(), covers: new Map() }
+  if (withFiles) await Promise.all(Object.values(shelf.doc.books).map(async (b) => {
+    const key = `${b.id}:${b.edition}`
+    try {
+      const text = b.hasText && await tx.objectStore('texts').get(key)
+      if (text) files.texts.set(key, text)
+    } catch { /* Named in the backup if no copy is in memory. */ }
+    try {
+      const cover = b.cover && await tx.objectStore('covers').get(b.cover)
+      if (b.cover && cover) files.covers.set(b.cover, cover)
+    } catch { /* Likewise. */ }
+  }))
+  await tx.done
+  return { ...shelf, ...files }
+}
+
+export async function checkStorage(): Promise<void> {
+  const tx = (await db()).transaction('meta', 'readwrite')
+  tx.done.catch(() => undefined)
+  try {
+    await tx.store.put(true, 'write-check')
+    await tx.store.delete('write-check')
+    await tx.done
+  } catch (e) {
+    try { tx.abort() } catch { /* Already aborted. */ }
+    throw e
+  }
+}
+
+export const loadDoc = async (): Promise<Doc> => (await snapshot()).doc
 
 /** Mends links left by an interrupted save, so one lost record can never hide a book. */
 export function tidyDoc(d: Doc): Doc {
@@ -155,7 +256,21 @@ export function tidyDoc(d: Doc): Doc {
     if (pieceIds.length !== b.pieceIds.length) books[b.id] = { ...b, pieceIds }
   }
   const shelf = [...new Set([...d.shelf.filter((id) => series[id]), ...Object.keys(series)])]
-  return { ...d, series, books, shelf }
+  return currentSeries({ ...d, series, books, shelf })
+}
+
+/** A series post cannot keep a link to a line in a book which just left. */
+export function currentSeries(d: Doc): Doc {
+  const changed: Record<string, Piece> = {}
+  for (const p of Object.values(d.pieces)) {
+    if (p.kind !== 'seriesLines') continue
+    const lineIds = p.lineIds.filter((id) => {
+      const line = d.lines[id]
+      return line && d.books[line.bookId]?.seriesId === d.books[p.bookId]?.seriesId
+    })
+    if (lineIds.length !== p.lineIds.length) changed[p.id] = { ...p, lineIds }
+  }
+  return Object.keys(changed).length ? { ...d, pieces: { ...d.pieces, ...changed } } : d
 }
 
 export const getMeta = async <T>(key: string): Promise<T | undefined> => (await (await db()).get('meta', key)) as T | undefined

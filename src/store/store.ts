@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { indexBook, type Book } from '../text/book.ts'
 import type { BookText } from '../text/types.ts'
 import type { VideoKind } from '../render/encode.ts'
-import { db, getMeta, loadDoc, Moved, sameText, save, Taken, wipe, type AnyText, type Files } from './db.ts'
+import { checkStorage, db, DEFAULTS, loadDoc, Moved, sameShelf, sameText, save, snapshot, Taken, wipe, withEdits, type AnyText, type Files, type Shelf } from './db.ts'
 import { EMPTY, newId, titleOf, type Doc, type Settings } from './model.ts'
 
 /** All state. Changes to the document go through commit(), which saves and can be undone. */
@@ -23,7 +23,7 @@ interface State {
   toast: { id: number; text: string; undo?: boolean; bad?: boolean } | null
 }
 
-export const DEFAULTS: Settings = { id: 'settings', pen: '', website: '', note: '', textSize: 1, overlay: false, credit: false }
+export { DEFAULTS }
 const KEEP = 100
 
 export const useStore = create<State>(() => ({
@@ -65,6 +65,10 @@ let sent: Doc | null = null
 let busy = false
 /** Set while a restored backup is only in this tab. It is stored as a whole or not at all. */
 let whole = false
+let refresh = false
+let immediate: Doc | undefined
+const changedElsewhere = () => { refresh = true }
+
 
 /** What is waiting and belongs to a book in this state. A file no book points to is not stored. */
 function filesFor(d: Doc): Files | undefined {
@@ -83,7 +87,11 @@ function filesFor(d: Doc): Files | undefined {
 export function flush(): Promise<void> {
   clearTimeout(timer)
   wrote = Date.now()
-  writing = writing.then(write).catch(failed)
+  writing = writing.then(write).then(async () => {
+    if (!refresh || get().storage !== 'ok') return
+    refresh = false
+    try { await refreshShelf() } catch (e) { refresh = true; throw e }
+  }).catch(failed)
   return writing
 }
 
@@ -93,26 +101,33 @@ async function write(): Promise<void> {
     const to = get().doc
     const files = filesFor(to)
     const change = Object.keys(mine).length ? mine : undefined
+
     if (from === to && !files && !change && get().storage === 'ok') return
     try {
-      const saving = save(from, to, { files: files ?? (from === to ? { texts: new Map(), covers: new Map() } : undefined), settings: change && { base: get().settings, change }, alone })
-      sent = alone && !files ? to : null
+      const direct = (alone || !get().ready) && immediate === to && !files
+      immediate = undefined
+      const saving = save(from, to, { files, settings: change, immediate: direct, onMerge: changedElsewhere })
+      sent = direct ? to : null
       busy = true
       const all = await saving.finally(() => { busy = false })
       stored(from, to, files, change, all)
       whole = false
       // A book that came back with Undo may have lost its files in the meantime.
       if (await missing(from, to)) continue
-      if (get().storage !== 'ok') set({ storage: 'ok' })
+      if (get().storage !== 'ok') {
+        await refreshShelf()
+        await checkStorage()
+        set({ storage: 'ok' })
+      }
       return
     } catch (e) {
       if (e instanceof Taken) await renumber(e.key)
       else if (e instanceof Moved) await takeTheirs(e.ids)
       else {
         // No room for a file of a new book. Its marks are stored all the same. Nothing that is stored is given up for it.
-        if (files && !whole && adds(from, to, files)) {
+        if (saved === from && files && !whole && adds(from, to, files)) {
           try {
-            const all = await save(from, to, { settings: change && { base: get().settings, change } })
+            const all = await save(from, to, { settings: change, onMerge: changedElsewhere })
             stored(from, to, undefined, change, all)
           } catch { /* Then there is no room for anything. */ }
         }
@@ -120,6 +135,7 @@ async function write(): Promise<void> {
       }
     }
   }
+  failed(new Error('The shelf keeps changing.'))
 }
 
 /** Notes what is in storage now, and tells the other tabs. */
@@ -209,7 +225,7 @@ const withBook = (d: Doc, from: Doc, id: string): Doc => {
 }
 
 /** What a change brings along that is not in the records. */
-export interface Brought { files: Files; settings?: Partial<Settings>; /** Only when no other tab changed a book since this tab last looked. */ sure?: boolean }
+export interface Brought { files: Files; settings?: Partial<Settings>; sure?: Shelf }
 
 /**
  * A change that puts manuscripts, covers or settings in place. All of it is stored first, in one transaction, and only
@@ -228,7 +244,8 @@ export function commitWhole(label: string, next: (d: Doc) => Doc, o: Brought): P
     let all: Settings | undefined
     if (keep) {
       const from = saved
-      all = await save(from, to, { files: o.files, settings: change && { base: now, change }, sure: o.sure ? from.books : undefined })
+      if (o.sure && !sameShelf(get(), o.sure)) throw new Moved()
+      all = await save(from, to, { files: o.files, settings: change, sure: o.sure, onMerge: changedElsewhere })
       stored(from, to, o.files, change, all)
     } else {
       for (const [key, text] of o.files.texts) waiting.texts.set(key, text)
@@ -323,9 +340,27 @@ function step(from: 'past' | 'future', to: 'past' | 'future', says: string): voi
     mine = { ...mine, ...back }
   }
   set({ doc: last.doc, settings: { ...s.settings, ...back }, [from]: s[from].slice(0, -1), [to]: [...s[to], { ...last, doc: s.doc }] })
-  toast(`${says}${named(last.label, s.doc, last.doc)}`)
-  // Written right now, not in a moment: the tab may be closed the next second.
-  void flush()
+  const message = `${says}${named(last.label, s.doc, last.doc)}`
+  const returning = Object.values(last.doc.books).filter((b) => {
+    const was = s.doc.books[b.id]
+    return (b.hasText && (!was?.hasText || was.edition !== b.edition)) || (b.cover && b.cover !== was?.cover)
+  })
+  // A solo Undo hands over the records immediately. The old page can still have cleared the files.
+  immediate = last.doc
+  if (!returning.length && !last.settings) { toast(message); void flush(); return }
+  clearToast()
+  writing = flush().then(async () => {
+    if (get().doc !== last.doc) return
+    const lost: string[] = []
+    for (const b of returning) {
+      const d = await db()
+      if (b.hasText && !await d.getKey('texts', textKey(b.id, b.edition))) lost.push(`the manuscript of “${titleOf(b)}”`)
+      if (b.cover && !await d.getKey('covers', b.cover)) lost.push(`the cover of “${titleOf(b)}”`)
+    }
+    if (get().doc !== last.doc) return
+    if (lost.length) toast(`Missing from this browser: ${lost.join(' and ')}. Add the file again in Details.`, { bad: true })
+    else if (get().storage === 'ok') toast(message)
+  }).catch(failed)
 }
 
 // Manuscripts and covers
@@ -480,18 +515,54 @@ export async function saveSettings(change: Partial<Settings>): Promise<void> {
   await flush()
 }
 
-/** The settings as they were saved last, by this tab or another one. */
-export async function readSettings(): Promise<Settings> {
-  const there = await getMeta<Partial<Settings>>('settings').catch(() => undefined)
-  set((s) => ({ settings: { ...s.settings, ...there, ...mine } }))
-  return get().settings
+/** One read for the whole ZIP. Only unavailable files may come from this tab. */
+export async function backupShelf(missing: (what: string) => void): Promise<Shelf & Files> {
+  await flush()
+  const before = saved
+  const here = get()
+  const edits = mine
+  let copy: Shelf & Files
+  try {
+    copy = await snapshot(true)
+  } catch (e) {
+    failed(e)
+    // A blocked browser may have new writing that exists only here. Never offer an empty copy.
+    if (here.doc === before || !Object.keys(here.doc.books).length) throw e
+    missing('work outside this tab')
+    copy = { doc: before, settings: here.settings, texts: new Map(), covers: new Map() }
+  }
+  if (here.doc !== before) copy.doc = copy.doc === before ? here.doc : withEdits(before, here.doc, copy.doc)
+  copy.settings = { ...copy.settings, ...edits }
+  for (const b of Object.values(copy.doc.books)) {
+    const key = textKey(b.id, b.edition)
+    const text = waiting.texts.get(key) ?? books.get(key)
+    if (text && !copy.texts.has(key)) copy.texts.set(key, plainText(text))
+    const cover = b.cover && blobs.get(b.cover)
+    if (b.cover && cover && !copy.covers.has(b.cover)) copy.covers.set(b.cover, cover)
+  }
+  return copy
+}
+
+/** A tab update must not land over typing that happened during the read. */
+export async function refreshShelf(): Promise<void> {
+  const before = get()
+  const latest = await snapshot()
+  if (get().doc !== before.doc || before.doc !== saved || Object.keys(mine).length || filesFor(before.doc)) {
+    refresh = true
+    return
+  }
+  if (!sameShelf(before, latest)) {
+    saved = latest.doc
+    set((s) => ({ ...latest, past: [], future: [], toast: staleToast(s.toast) }))
+    await loadCoverUrls()
+  }
 }
 
 // Starting
 
 export async function reload(): Promise<void> {
-  const doc = await loadDoc()
-  const settings = { ...DEFAULTS, ...(await getMeta<Settings>('settings')), ...mine }
+  const before = get().doc
+  const { doc, settings } = await snapshot(false, true)
   // Another tab, or an older version of this page, may have put another manuscript under a number this tab has in memory.
   for (const b of Object.values(doc.books)) {
     const key = textKey(b.id, b.edition)
@@ -499,13 +570,20 @@ export async function reload(): Promise<void> {
     const there = have && !waiting.texts.has(key) && (await (await db()).get('texts', key))
     if (there && !sameText(there, have)) { books.set(key, indexBook(there)); useTexts.setState((s) => ({ n: s.n + 1 })) }
   }
+  if (get().doc !== before) { refresh = true; return }
   saved = doc
-  set((s) => ({ doc, settings, past: [], future: [], toast: staleToast(s.toast) }))
+  set((s) => ({ doc, settings: { ...settings, ...mine }, past: [], future: [], toast: staleToast(s.toast) }))
   await loadCoverUrls()
 }
 
 export async function start(): Promise<void> {
-  channel?.addEventListener('message', () => { heard = true; alone = false })
+  channel?.addEventListener('message', (e) => {
+    heard = true
+    alone = false
+    if (e.data === 'here') return
+    refresh = true
+    if (get().ready) void flush()
+  })
   channel?.postMessage('here')
   try {
     await reload()
@@ -522,12 +600,7 @@ export async function start(): Promise<void> {
   // The video code is large, so it loads after the first screen is up.
   const { checkVideo } = await import('../render/encode.ts')
   set({ video: await checkVideo() })
-  channel?.addEventListener('message', (e) => {
-    if (e.data === 'here') return
-    if (e.data === 'settings') return void readSettings()
-    // Another tab saved. Take its version unless this tab has something of its own waiting.
-    if (get().doc === saved) void reload().catch(failed)
-  })
+  if (refresh) await flush()
 }
 
 export async function deleteEverything(): Promise<void> {
