@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { saveFile, today } from '../kit/export.ts'
 import type { Doc } from '../store/model.ts'
-import { toast, undo, useStore } from '../store/store.ts'
+import { clearToast, toast, undo, useStore } from '../store/store.ts'
 import { Button, Dialog, once } from './bits.tsx'
 
 export async function saveBackup(): Promise<void> {
@@ -25,6 +25,8 @@ export function BackupButtons() {
   const answer = (yes: boolean) => { ask?.answer(yes); setAsk(null) }
   const restore = async (f?: File) => {
     if (!f) return
+    // An older message would lie over the note below.
+    clearToast()
     const { restoreBackup } = await import('../store/backup.ts')
     const r = await restoreBackup(f, (titles, more) => new Promise((done) => setAsk({ titles, more, answer: done })))
     setSays(r.ok ? { made: useStore.getState().doc, bad: !!r.notes, text: [`${r.books} ${r.books === 1 ? 'book' : 'books'} restored.`, ...(r.notes ?? [])].join(' ') } : { bad: r.says !== 'Nothing was changed.', text: r.says })

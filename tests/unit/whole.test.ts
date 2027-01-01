@@ -6,7 +6,7 @@ import { addBook, addLine, addOwnLine, addSample, editBook, editLine, editPiece,
 import { makeBackup, restoreBackup } from '../../src/store/backup.ts'
 import { db } from '../../src/store/db.ts'
 import type { Doc } from '../../src/store/model.ts'
-import { bookOf, coverBlob, deleteEverything, flush, loadText, note, putCover, putText, redo, reload, saveSettings, undo, useStore } from '../../src/store/store.ts'
+import { bookOf, coverBlob, deleteEverything, flush, loadText, note, putCover, putText, redo, reload, saveSettings, start, undo, useStore } from '../../src/store/store.ts'
 import { openManuscript, openPasted } from '../../src/text/open.ts'
 import { showLine } from '../../src/text/shown.ts'
 import { docx, para, run } from '../files.ts'
@@ -51,6 +51,21 @@ const put = IDBObjectStore.prototype.put
 /** Refuses write number `n` and every one after it, as a disk that fills up does. */
 const refuseFrom = (n: number) => { let k = 0; IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a) { if (++k >= n) throw new DOMException('full', 'QuotaExceededError'); return put.apply(this, a) }; return () => k }
 const makeRoom = () => { IDBObjectStore.prototype.put = put }
+
+const transaction = IDBDatabase.prototype.transaction
+/** The tab closes before the browser can answer anything. What was not handed over by then is thrown away. */
+const closeAtOnce = async (last: () => void) => {
+  const open: IDBTransaction[] = []
+  const handed = vi.spyOn(IDBTransaction.prototype, 'commit')
+  IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...a: Parameters<typeof transaction>) { const t = transaction.apply(this, a); open.push(t); return t }
+  last()
+  for (let n = 0; n < 50; n++) await null
+  for (const t of open) if (!handed.mock.contexts.includes(t)) t.abort()
+  IDBDatabase.prototype.transaction = function () { throw new DOMException('closed', 'InvalidStateError') }
+  await flush()
+  handed.mockRestore()
+  IDBDatabase.prototype.transaction = transaction
+}
 
 beforeEach(async () => { await deleteEverything() })
 afterEach(() => { makeRoom(); vi.unstubAllGlobals() })
@@ -569,7 +584,6 @@ describe('values of the wrong kind in the list of records', () => {
 })
 
 describe('a deleted book', () => {
-  const transaction = IDBDatabase.prototype.transaction
   afterEach(() => { IDBDatabase.prototype.transaction = transaction })
 
   test('is back after Undo also when the tab closes at once', async () => {
@@ -581,22 +595,31 @@ describe('a deleted book', () => {
     removeBook(id)
     await flush()
     expect(Object.keys(await disk()).filter((k) => k.startsWith('books '))).toEqual([])
-    // The tab closes before the browser can answer anything. What was not handed over by then is thrown away.
-    const open: IDBTransaction[] = []
-    const handed = vi.spyOn(IDBTransaction.prototype, 'commit')
-    IDBDatabase.prototype.transaction = function (this: IDBDatabase, ...a: Parameters<typeof transaction>) { const t = transaction.apply(this, a); open.push(t); return t }
-    undo()
-    for (let n = 0; n < 50; n++) await null
-    for (const t of open) if (!handed.mock.contexts.includes(t)) t.abort()
-    IDBDatabase.prototype.transaction = function () { throw new DOMException('closed', 'InvalidStateError') }
-    await flush()
-    handed.mockRestore()
-    IDBDatabase.prototype.transaction = transaction
+    await closeAtOnce(undo)
     const tab = await restart(false)
     expect(tab.useStore.getState().doc.books[id]).toMatchObject({ hasText: true, cover: 'cover-one' })
     expect(tab.useStore.getState().doc.lines[l]).toBeDefined()
     expect(await tab.text(id)).toContain('east')
     expect(await bytes(await tab.coverBlob('cover-one'))).toEqual([0xff, 0xd8, 1, 2, 3])
+  })
+
+  test('a restore that is undone stays undone when the tab closes at once', async () => {
+    await start()
+    const id = await addBook(wind('east'))
+    mark(id, 'The wind came from the east all night.')
+    saveSettings({ pen: 'Then' })
+    const old = await makeBackup()
+    await replaceText(id, wind('west'))
+    saveSettings({ pen: 'Now' })
+    await flush()
+    const before = await disk()
+    expect((await restoreBackup(old, answers(true).ask)).ok).toBe(true)
+    expect(await textOf(id)).toContain('east')
+    await closeAtOnce(undo)
+    const tab = await restart(false)
+    expect(await tab.text(id)).toContain('west')
+    expect(tab.useStore.getState().settings.pen).toBe('Now')
+    expect(await disk()).toEqual(before)
   })
 
   test('"Delete all work" leaves no file behind', async () => {

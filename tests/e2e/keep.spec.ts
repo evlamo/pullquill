@@ -31,6 +31,43 @@ test('a deleted book comes back whole with Undo, even when a second tab was open
   await expect(page.locator('.page')).toContainText('The lighthouse had been dark')
 })
 
+for (const two of [false, true]) {
+  test(`a restore that is undone stays undone when the page goes at once${two ? ', and with a second tab open the browser asks first' : ''}`, async ({ page, context }) => {
+    await openChapter(page)
+    await mark(page, LINE)
+    await expect(page.getByRole('heading', { name: '1 line' })).toBeVisible()
+    await page.goto('#/shelf')
+    const buffer = Buffer.from(await bytesOf(await download(page, 'Back up')))
+    const title = async (to?: string) => {
+      await page.getByRole('button', { name: 'Details' }).click()
+      const field = page.getByRole('dialog').getByLabel('Title', { exact: true })
+      if (to) await field.fill(to)
+      const is = await field.inputValue()
+      await page.keyboard.press('Escape')
+      return is
+    }
+    await title('Another Lamp')
+    await page.waitForTimeout(1000)
+    await page.reload()
+    await page.getByLabel('Choose a backup').waitFor({ state: 'attached' })
+    const other = two ? await context.newPage() : undefined
+    await other?.goto(`${APP}#/shelf`)
+    await other?.getByText('Another Lamp').waitFor()
+    await page.getByLabel('Choose a backup').setInputFiles({ name: 'b.zip', mimeType: 'application/zip', buffer })
+    await page.getByRole('button', { name: 'Go back to the backup' }).click()
+    const undo = page.locator('.shelf-foot .note').getByRole('button', { name: 'Undo' })
+    await expect(undo).toBeVisible()
+    let asked = 0
+    page.on('dialog', (d) => { asked++; void d.dismiss() })
+    // The click and the leaving in one go, quicker than any hand.
+    await undo.evaluate((b: HTMLElement) => { b.click(); location.reload() })
+    await page.waitForTimeout(1500)
+    expect(asked).toBe(two ? 1 : 0)
+    await page.reload()
+    expect(await title()).toBe('Another Lamp')
+  })
+}
+
 test('a backup without one manuscript brings back the other books, names that one, and takes its file again', async ({ page, browser }) => {
   await openChapter(page)
   await mark(page, LINE)

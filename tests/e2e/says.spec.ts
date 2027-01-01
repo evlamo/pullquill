@@ -100,7 +100,13 @@ test('going back to an old backup is asked first, and Undo stands in the note', 
   await ask.getByRole('button', { name: 'Keep what is here' }).click()
   await expect(page.getByText('Nothing was changed.')).toBeVisible()
   await expect(row).toContainText(posts)
+  await download(page, 'Back up')
+  const saving = page.getByText('Your browser is saving the backup. Check your downloads.')
+  await expect(saving).toBeVisible()
   await restore()
+  // It would lie over the note that says what came back.
+  await expect(ask).toBeVisible()
+  await expect(saving).toHaveCount(0, { timeout: 300 })
   await ask.getByRole('button', { name: 'Go back to the backup' }).click()
   // The posts go back to how they were. A line marked since then is kept, as the question says.
   await expect(row).toContainText('2 lines, 0 pieces')

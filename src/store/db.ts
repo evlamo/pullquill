@@ -82,8 +82,10 @@ export const sameText = (a: AnyText, b: AnyText): boolean => {
 /**
  * Writes what changed between two states, with the files and settings that belong to it, in one transaction: all of it is
  * stored or nothing is. Gives back the settings as they are stored now. `sure` are the books that must still be there as they are.
+ * `alone` says that no other tab can have changed anything. Then nothing is looked up first, so the write is handed over
+ * before the tab can close.
  */
-export async function save(a: Doc, b: Doc, o: { files?: Files; settings?: { base: Settings; change: Partial<Settings> }; sure?: Doc['books'] } = {}): Promise<Settings | undefined> {
+export async function save(a: Doc, b: Doc, o: { files?: Files; settings?: { base: Settings; change: Partial<Settings> }; sure?: Doc['books']; alone?: boolean } = {}): Promise<Settings | undefined> {
   const c = changes(a, b)
   if (!c.records.length && !c.shelf && !o.files && !o.settings) return undefined
   const tx = (await db()).transaction([...OPEN, 'texts', 'covers'] as const, 'readwrite')
@@ -104,13 +106,13 @@ export async function save(a: Doc, b: Doc, o: { files?: Files; settings?: { base
     }
     for (const [key, blob] of o.files?.covers ?? []) if (!(await tx.objectStore('covers').getKey(key))) quiet(tx.objectStore('covers').put(blob, key))
     if (o.settings) {
-      all = { ...o.settings.base, ...((await tx.objectStore('meta').get('settings')) as Partial<Settings> | undefined), ...o.settings.change }
+      all = { ...o.settings.base, ...(o.alone ? undefined : ((await tx.objectStore('meta').get('settings')) as Partial<Settings> | undefined)), ...o.settings.change }
       quiet(tx.objectStore('meta').put(all, 'settings'))
     }
     // A tab that has not heard of a new manuscript yet never puts the old one back in its place.
     const moved: string[] = []
     for (const { table, id, value } of c.records) {
-      const was = table === 'books' && value ? a.books[id] : undefined
+      const was = table === 'books' && value && !o.alone ? a.books[id] : undefined
       const there = was && (await tx.objectStore('books').get(id))
       if (there && (there.edition !== was.edition || there.hasText !== was.hasText)) moved.push(id)
     }

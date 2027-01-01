@@ -57,6 +57,12 @@ function scheduleSave(): void {
 const waiting: Files = { texts: new Map(), covers: new Map() }
 /** Settings changed here and not stored yet. Only these are written, so a second tab keeps the ones it changed. */
 let mine: Partial<Settings> = {}
+/** No other tab was open when this one started, and none was heard since. */
+let alone = false
+let heard = false
+/** What the last write handed over, and whether the browser is still busy with it. */
+let sent: Doc | null = null
+let busy = false
 /** Set while a restored backup is only in this tab. It is stored as a whole or not at all. */
 let whole = false
 
@@ -89,7 +95,10 @@ async function write(): Promise<void> {
     const change = Object.keys(mine).length ? mine : undefined
     if (from === to && !files && !change && get().storage === 'ok') return
     try {
-      const all = await save(from, to, { files: files ?? (from === to ? { texts: new Map(), covers: new Map() } : undefined), settings: change && { base: get().settings, change } })
+      const saving = save(from, to, { files: files ?? (from === to ? { texts: new Map(), covers: new Map() } : undefined), settings: change && { base: get().settings, change }, alone })
+      sent = alone && !files ? to : null
+      busy = true
+      const all = await saving.finally(() => { busy = false })
       stored(from, to, files, change, all)
       whole = false
       // A book that came back with Undo may have lost its files in the meantime.
@@ -251,6 +260,14 @@ function failed(e: unknown): void {
 
 if (typeof window !== 'undefined') {
   addEventListener('pagehide', () => void flush())
+  // Where a change is not handed over the moment it is made, the browser asks before the tab closes.
+  addEventListener('beforeunload', (e) => {
+    const { doc, storage } = get()
+    const open = storage === 'ok' && (doc !== saved || Object.keys(mine).length > 0)
+    const handed = alone && !waiting.texts.size && !waiting.covers.size && (!busy || sent === doc)
+    void flush()
+    if (open && !handed) e.preventDefault()
+  })
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') void flush() })
 }
 
@@ -488,9 +505,12 @@ export async function reload(): Promise<void> {
 }
 
 export async function start(): Promise<void> {
+  channel?.addEventListener('message', () => { heard = true; alone = false })
+  channel?.postMessage('here')
   try {
     await reload()
     await whenAlone(async () => {
+      alone = !!channel && !heard
       await sweep()
       await tellLost()
     })
@@ -503,6 +523,7 @@ export async function start(): Promise<void> {
   const { checkVideo } = await import('../render/encode.ts')
   set({ video: await checkVideo() })
   channel?.addEventListener('message', (e) => {
+    if (e.data === 'here') return
     if (e.data === 'settings') return void readSettings()
     // Another tab saved. Take its version unless this tab has something of its own waiting.
     if (get().doc === saved) void reload().catch(failed)

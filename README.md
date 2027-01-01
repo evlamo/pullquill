@@ -76,7 +76,7 @@ No server receives your book. There are no accounts, statistics, tracking or coo
 
 You can check this yourself. Load the page, turn off Wi-Fi, open your manuscript, mark a line and download the video. It all works.
 
-Your manuscripts, marks and covers sit in this browser's storage. **Delete everything** in **Settings** removes them. If you delete one book, its manuscript and cover stay in storage for **Undo**, until you next open Pullquill with no other tab open. The website that serves the page (GitHub Pages, for the web version) can see that your browser asked for the page, as any website can. It does not see your book.
+Your manuscripts, marks and covers sit in this browser's storage. **Delete everything** in **Settings** removes them. If you delete a book or add a new edition, the old manuscript stays in storage for **Undo**, and so does the cover, until you next open Pullquill with no other tab open. The website that serves the page (GitHub Pages, for the web version) can see that your browser asked for the page, as any website can. It does not see your book.
 
 A backup file contains your whole manuscript, so keep it private.
 
