@@ -406,6 +406,19 @@ test('on the narrowest phones the buttons over the lines never touch and are nev
   }
 })
 
+test('the note after a download leaves the chapter of the line in sight on the narrowest phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Try it with Jane Eyre' }).first().click()
+  await page.waitForURL('**/lines')
+  await toStage(page)
+  await download(page, 'Download video')
+  await expect(page.locator('.job.finished')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('.dock .stamp')).toContainText('Chapter')
+  await expect(page.locator('.dock .stamp')).toBeInViewport({ ratio: 1 })
+})
+
 test('the bar for marking by touch fits the narrowest phones', async ({ page }) => {
   await openChapter(page)
   for (const width of [320, 340, 360, 375, 390]) {

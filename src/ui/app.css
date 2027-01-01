@@ -691,6 +691,10 @@ code { overflow-wrap: anywhere }
   .lines { --head: 96px }
   .drawer > header { flex-wrap: wrap }
   .drawer-toggle { flex: 1 0 100% }
+  /* A note about a file takes two rows here. The bar with the line gives it that room, so the chapter stays in sight. */
+  .book-app:has(.jobs) .dock { min-height: 84px }
+  .book-app:has(.jobs) .dock .thumb { --tall: 64px }
+  .book-app:has(.jobs) .dock-line { -webkit-line-clamp: 1 }
 }
 @media (max-height: 420px) {
   .peek { display: none }

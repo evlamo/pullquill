@@ -62,6 +62,56 @@ test('a backup without one manuscript brings back the other books, names that on
   await context.close()
 })
 
+test('a book split by hand comes back from its backup with the same cards', async ({ page, browser }) => {
+  await openChapter(page)
+  await mark(page, LINE)
+  await page.goto(page.url().replace(/lines$/, 'pieces'))
+  await page.locator('.breaks').getByRole('button', { name: 'Split' }).first().click()
+  await page.getByRole('button', { name: 'Add to the set' }).click()
+  await expect(page.getByRole('button', { name: 'Remove this break' }).first()).toBeVisible()
+  const cards = await page.getByRole('button', { name: 'Remove this break' }).count()
+  await page.goto('#/shelf')
+  const file = Buffer.from(await bytesOf(await download(page, 'Back up')))
+  const context = await browser.newContext({ viewport: page.viewportSize()!, baseURL: APP })
+  const fresh = await context.newPage()
+  await fresh.goto('#/shelf')
+  await fresh.getByLabel('Choose a backup').setInputFiles({ name: 'b.zip', mimeType: 'application/zip', buffer: file })
+  await expect(fresh.getByRole('status').filter({ hasText: '1 book restored.' })).toBeVisible()
+  await fresh.goto((await fresh.getByRole('link', { name: 'The Keeper’s Light' }).first().getAttribute('href'))!.replace(/lines$/, 'pieces'))
+  await expect(fresh.getByRole('button', { name: 'Remove this break' })).toHaveCount(cards)
+  await context.close()
+})
+
+test('a book whose manuscript is damaged in the backup stays as it is, and the question says so before anything is done', async ({ page }) => {
+  await openChapter(page)
+  await mark(page, LINE)
+  await openFile(page, 'harbour.docx', docx(para(run('Chapter One'), 'Ttl1') + ['Snow fell on the harbour.', 'Nobody had come for the boat.'].map((t) => para(run(t))).join('')))
+  await page.waitForURL('**/lines')
+  await mark(page, 'Snow fell on the harbour.')
+  await page.goto('#/shelf')
+  const files = unzipSync(await bytesOf(await download(page, 'Back up')))
+  const { doc } = JSON.parse(strFromU8(files['backup.json']!)) as { doc: { books: Record<string, { title: string }> } }
+  const lamp = Object.entries(doc.books).find(([, b]) => b.title === 'The Keeper’s Light')![0]
+  const other = Object.keys(doc.books).find((id) => id !== lamp)!
+  files[`texts/${lamp}.json`] = files[`texts/${lamp}.json`]!.slice(0, 40)
+  // Both books get large lettering after the backup.
+  for (const id of [lamp, other]) {
+    await page.goto(`#/book/${id}/look`)
+    await page.getByRole('radio', { name: 'Large' }).first().check()
+  }
+  await page.goto('#/shelf')
+  await page.getByLabel('Choose a backup').setInputFiles({ name: 'b.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync(files)) })
+  const ask = page.getByRole('dialog')
+  await expect(ask).toContainText('“The Keeper’s Light” stays as it is here, because its manuscript is not whole in this backup.')
+  await sound(page, 'the question with a book that stays')
+  await ask.getByRole('button', { name: 'Go back to the backup' }).click()
+  await expect(page.locator('.shelf-foot .note')).toContainText('1 book restored. The manuscript of “The Keeper’s Light” is not whole in this backup, so your copy here was not changed.')
+  await page.goto(`#/book/${other}/look`)
+  await expect(page.getByRole('radio', { name: 'Large' }).first()).not.toBeChecked()
+  await page.goto(`#/book/${lamp}/look`)
+  await expect(page.getByRole('radio', { name: 'Large' }).first()).toBeChecked()
+})
+
 test('a manuscript that did not fit keeps the warning up, and a restart names it', async ({ page }) => {
   await page.goto('#/shelf')
   await page.addInitScript(() => {
@@ -79,6 +129,9 @@ test('a manuscript that did not fit keeps the warning up, and a restart names it
   await expect(page.getByText('This browser did not keep the manuscript of “The Keeper’s Light”. The marks and captions are here. Open the book and add the file again.')).toBeVisible()
   await expect(page.locator('.book-row')).toContainText('No manuscript, 1 line')
   await sound(page, 'a manuscript that was not kept')
+  const file = unzipSync(await bytesOf(await download(page, 'Back up')))
+  await expect(page.getByText('This backup is not complete: the manuscript of “The Keeper’s Light” could not be read from this browser.')).toBeVisible()
+  expect(strFromU8(file['READ-ME.txt']!)).toContain('Not in this backup: the manuscript of “The Keeper’s Light”.')
 })
 
 test('a late line that is retyped, or pasted and kept in the author’s words, is still asked about', async ({ page }) => {
