@@ -13,7 +13,7 @@ import { openManuscript } from '../text/open.ts'
 import { readQuotes } from '../text/quotes.ts'
 import { showLine } from '../text/shown.ts'
 import { OpenError, type Opened } from '../text/types.ts'
-import { Moved, Taken } from './db.ts'
+import { currentSeries, Moved, Taken } from './db.ts'
 import { booksOf, DEFAULT_LOOK, draftId, isEnough, isLost, linesShown, MAX_SERIES, newId, seedOf, type BookRec, type Doc, type Line, type Piece, type PieceKind, type Series } from './model.ts'
 import { bookOf, commit, commitWhole, coverBlob, flush, loadText, nextEdition, note, plainText, putCover, putText, reload, textKey, toast, useStore, whyNot } from './store.ts'
 
@@ -115,7 +115,7 @@ export function dropBook(d: Doc, id: string): Doc {
   const series = { ...d.series }
   if (bookIds.length) series[s.id] = { ...s, bookIds }
   else delete series[s.id]
-  return { ...d, series, books, lines, pieces, shelf: bookIds.length ? d.shelf : d.shelf.filter((x) => x !== s.id) }
+  return currentSeries({ ...d, series, books, lines, pieces, shelf: bookIds.length ? d.shelf : d.shelf.filter((x) => x !== s.id) })
 }
 
 /** Puts a new edition in place. Marks move with their words. Any line whose words changed is listed. The one that was here stays if the browser can't store the new one. */
@@ -173,6 +173,7 @@ function nearIn(l: Line, from: number, old: Book | null, next: Book): number {
 }
 
 function moveLine(l: Line, old: Book | null, next: Book): number | null {
+  if (!l.words) return null
   const aim = old ? (l.start / old.text.length) * next.text.length : l.start
   let best: number | null = null
   for (let i = next.text.indexOf(l.words); i >= 0; i = next.text.indexOf(l.words, i + 1)) {
@@ -234,7 +235,7 @@ export function movedBook(d: Doc, bookId: string, to: string | null): Doc {
     shelf = [...shelf, home.id]
   }
   series[home.id] = home
-  return { ...d, series, shelf, books: { ...d.books, [bookId]: { ...rec, seriesId: home.id } } }
+  return currentSeries({ ...d, series, shelf, books: { ...d.books, [bookId]: { ...rec, seriesId: home.id } } })
 }
 
 export function reorderBook(seriesId: string, bookId: string, by: -1 | 1): void {

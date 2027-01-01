@@ -4,10 +4,10 @@ import { indexBook } from '../text/book.ts'
 import { showLine } from '../text/shown.ts'
 import type { BookText } from '../text/types.ts'
 import { moveLines } from './actions.ts'
-import { db, Moved, sameText, Taken, tidyDoc, type Files } from './db.ts'
+import { Moved, sameText, Taken, tidyDoc, type Files } from './db.ts'
 import { lostText, newId, SCHEMA, titleOf, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
-import { APP, Bad, readBackup, type Backup } from './read.ts'
-import { commitWhole, coverBlob, DEFAULTS, editionFor, flush, loadCoverUrls, loadText, plainText, readSettings, reload, sameBytes, textAt, textKey, useStore, whyNot } from './store.ts'
+import { APP, Bad, readBackup, textCheck, type Backup } from './read.ts'
+import { backupShelf, commitWhole, coverBlob, DEFAULTS, editionFor, flush, loadCoverUrls, plainText, refreshShelf, sameBytes, textAt, textKey, useStore, whyNot } from './store.ts'
 
 /**
  * One ZIP with everything in it. A restore has four steps: read the file (read.ts), decide what would change here, ask,
@@ -18,33 +18,33 @@ import { commitWhole, coverBlob, DEFAULTS, editionFor, flush, loadCoverUrls, loa
 
 /** Names each manuscript and cover that could not be put in, such as "the manuscript of “Tide”". The marks and captions are always in it. */
 export async function makeBackup(missing: (what: string) => void = () => {}): Promise<Blob> {
-  await flush()
-  const { doc } = useStore.getState()
-  // Another tab may have saved other settings since this one was opened.
-  const settings = await readSettings()
+  const not: string[] = []
+  const copy = await backupShelf((what) => not.push(what))
+  const { doc, settings } = copy
   const zip: Zippable = {}
   const texts: string[] = []
   const covers: string[] = []
-  const not: string[] = []
-  const d = await db().catch(() => null)
+  const checks: Record<string, string> = {}
   for (const b of Object.values(doc.books)) {
     if (lostText(b)) not.push(`the manuscript of “${titleOf(b)}”`)
     else if (b.hasText) {
-      const t = (await d?.get('texts', textKey(b.id, b.edition)).catch(() => undefined)) ?? (await loadText(b.id).catch(() => null))
+      const t = copy.texts.get(textKey(b.id, b.edition))
       if (t) {
-        zip[`texts/${b.id}.json`] = strToU8(JSON.stringify(plainText(t)))
+        const bytes = strToU8(JSON.stringify(plainText(t)))
+        zip[`texts/${b.id}.json`] = bytes
+        checks[b.id] = textCheck(b, bytes)
         texts.push(b.id)
       } else not.push(`the manuscript of “${titleOf(b)}”`)
     }
     if (b.cover) {
-      const blob = await coverBlob(b.cover)
+      const blob = copy.covers.get(b.cover)
       if (blob) {
         zip[`covers/${b.cover}`] = [new Uint8Array(await blob.arrayBuffer()), { level: 0 }]
-        covers.push(b.cover)
+        if (!covers.includes(b.cover)) covers.push(b.cover)
       } else not.push(`the cover of “${titleOf(b)}”`)
     }
   }
-  zip['backup.json'] = strToU8(JSON.stringify({ app: APP, schema: SCHEMA, made: new Date().toISOString(), doc, settings, texts, covers }))
+  zip['backup.json'] = strToU8(JSON.stringify({ app: APP, schema: SCHEMA, made: new Date().toISOString(), doc, settings, texts, covers, checks }))
   not.forEach(missing)
   const left = not.map((what) => `Not in this backup: ${what}.\n`).join('')
   zip['READ-ME.txt'] = strToU8(`This is a Pullquill backup. To use it, open Pullquill, go to Shelf, and choose Restore a backup.\nIt holds your manuscripts, so keep it somewhere private.\n${left}`)
@@ -55,33 +55,27 @@ export async function makeBackup(missing: (what: string) => void = () => {}): Pr
 export type Restored = { ok: true; books: number; notes?: string[] } | { ok: false; says: string }
 
 /** `ask` is given the titles of the books here that would change, and a sentence for each thing that goes another way than usual. Without a yes nothing changes. */
-export async function restoreBackup(file: Blob, ask: (titles: string[], more: string[]) => Promise<boolean> = async () => true): Promise<Restored> {
-  let answered = ''
+export async function restoreBackup(file: Blob, ask: (titles: string[], more: string[], made?: string) => Promise<boolean> = async () => true): Promise<Restored> {
   try {
     const backup = await readBackup(file)
     for (let tries = 0; tries < 20; tries++) {
       await flush()
-      await readSettings()
+      await refreshShelf()
       const { doc, settings } = useStore.getState()
       const plan = await decide(structuredClone(backup.doc), backup)
       if (!plan.next) return { ok: false, says: plan.notes.join(' ') }
-      const question = JSON.stringify([plan.titles, plan.more])
-      if ((plan.titles.length || plan.more.length) && question !== answered) {
-        if (!(await ask(plan.titles, plan.more))) return { ok: false, says: 'Nothing was changed.' }
-        answered = question
-      }
-      // Something else may have changed while the question was open. Then all of this is looked at again.
-      await readSettings()
+      if ((plan.titles.length || plan.more.length) && !(await ask(plan.titles, plan.more, backup.made))) return { ok: false, says: 'Nothing was changed.' }
+      // A different caption can give the same question. Consent applies to the records, not the wording.
       const now = useStore.getState()
       if (now.doc !== doc || !same(now.settings, settings)) continue
       try {
-        const kept = await commitWhole('Restore a backup', plan.next, { files: plan.files, settings: plan.settings, sure: true })
+        const kept = await commitWhole('Restore a backup', plan.next, { files: plan.files, settings: plan.settings, sure: { doc, settings } })
         await loadCoverUrls()
         const notes = [...plan.notes, ...(kept ? [] : ['This browser is not saving anything right now, so all of this is only in this tab.'])]
         return { ok: true, books: plan.whole, ...(notes.length ? { notes } : {}) }
       } catch (e) {
         if (!(e instanceof Moved || e instanceof Taken)) return { ok: false, says: `${whyNot(e)}, so the backup was not restored. Nothing was changed.${e instanceof DOMException && e.name === 'QuotaExceededError' ? ' Free some disk space, then try again.' : ''}` }
-        await reload()
+        continue
       }
     }
     return { ok: false, says: 'Another tab keeps changing your shelf, so the backup was not restored. Nothing was changed. Close the other tab, then try again.' }
@@ -123,12 +117,17 @@ async function decide(doc: Doc, backup: Backup): Promise<Plan> {
     if (text) {
       b.hasText = true
       const old = mine?.hasText ? await textAt(textKey(b.id, mine.edition)).catch(() => undefined) : undefined
-      if (mine && old && sameText(old, text)) { b.edition = mine.edition; continue }
+      if (mine && old && sameText(old, text)) {
+        b.edition = mine.edition
+        files.texts.set(textKey(b.id, b.edition), text)
+        continue
+      }
       b.edition = await editionFor(b.id, b.edition, text)
       files.texts.set(textKey(b.id, b.edition), text)
-      if (!mine?.hasText) continue
-      differ.add(b.id)
+      if (!mine) continue
       texts.set(b.id, { old, text })
+      if (!mine.hasText) continue
+      differ.add(b.id)
       more.push(old ? `The manuscript of “${titleOf(mine)}” here is a different one. Going back puts the one from the backup in its place.`
         : `The manuscript of “${titleOf(mine)}” can’t be read here, so it can’t be compared. Going back puts the one from the backup in its place.`)
       continue
@@ -161,9 +160,14 @@ async function decide(doc: Doc, backup: Backup): Promise<Plan> {
       if (old) differ.add(b.id)
       continue
     }
+    const state = backup.missingCovers.has(b.cover) ? 'missing' : 'not whole'
     const cover = backup.covers.get(b.cover)
     if (cover) {
-      if (mine?.cover && old && (await sameBytes(old, cover))) { b.cover = mine.cover; continue }
+      if (mine?.cover && old && (await sameBytes(old, cover))) {
+        b.cover = mine.cover
+        files.covers.set(b.cover, cover)
+        continue
+      }
       const there = await coverBlob(b.cover)
       // Undo needs the cover that is here, so another one never gets its key.
       if (there ? !(await sameBytes(there, cover)) : mine?.cover === b.cover) b.cover = `cover-${newId()}`
@@ -172,11 +176,11 @@ async function decide(doc: Doc, backup: Backup): Promise<Plan> {
     } else if (mine?.cover && old) {
       b.cover = mine.cover
       b.coverColors = mine.coverColors
-      notes.push(`The cover of “${titleOf(b)}” is not whole in this backup, so the cover here was not changed.`)
+      notes.push(`The cover of “${titleOf(b)}” is ${state} in this backup, so the cover here was not changed.`)
     } else {
       delete b.cover
       delete b.coverColors
-      notes.push(`The cover of “${titleOf(b)}” is not whole in this backup. Add it again.`)
+      notes.push(`The cover of “${titleOf(b)}” is ${state} in this backup. Add it again.`)
     }
   }
 
@@ -254,7 +258,7 @@ const SAYS: [key: Exclude<keyof Settings, 'id'>, name: string, value?: (v: unkno
   ['pen', 'Pen name'], ['website', 'Website'], ['note', 'Line on the end card'], ['textSize', 'Text size', (v) => ['small', 'medium', 'large'][v as number]!],
   ['overlay', 'App buttons over previews', (v) => (v ? 'on' : 'off')], ['credit', 'Credit to Pullquill', (v) => (v ? 'on' : 'off')],
 ]
-const typed = (v: unknown): string => (v ? `“${shorten(String(v), 90)}”` : 'empty')
+const typed = (v: unknown): string => (v ? `“${String(v)}”` : 'empty')
 
 function settingsThatDiffer(here: Settings, backup: Partial<Settings>): { key: keyof Settings; says: string }[] {
   return SAYS.filter(([key]) => backup[key] !== undefined && backup[key] !== here[key]).map(([key, name, value = typed]) => ({ key, says: `${name}: ${value(here[key])} here, ${value(backup[key])} in the backup.` }))
@@ -326,6 +330,7 @@ function keepSeries(backup: Doc, here: Doc, kept: Set<string>): { ask: string; n
   }
   for (const [from, bs] of apart) {
     const old = backup.series[from]!
+    bs.sort((a, b) => old.bookIds.indexOf(a.id) - old.bookIds.indexOf(b.id))
     const home: Series = { ...old, id: newId(), name: bs.length === 1 ? '' : old.name, bookIds: old.bookIds.filter((id) => bs.some((b) => b.id === id)) }
     delete home.sample
     backup.series[home.id] = home

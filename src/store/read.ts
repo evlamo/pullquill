@@ -3,7 +3,8 @@ import { LOOKS } from '../looks/index.ts'
 import { crc32, sumsOf } from '../text/crc.ts'
 import type { BookText } from '../text/types.ts'
 import { tidyDoc } from './db.ts'
-import { SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
+import { indexBook } from '../text/book.ts'
+import { SCHEMA, titleOf, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
 
 /**
  * Reads a backup and changes nothing. Every field is either what it should be or the whole file is refused, with the
@@ -19,6 +20,8 @@ export interface Backup {
   texts: Map<string, BookText>
   /** By key. */
   covers: Map<string, Blob>
+  made?: string
+  missingCovers: Set<string>
   /** The manuscripts the backup was made with, when it says so. */
   listed: string[] | null
 }
@@ -29,7 +32,7 @@ const DAMAGED = 'This backup is damaged, so it was not restored. Nothing was cha
 const wrong = (what: string): never => { throw new Bad(`Part of this backup is damaged: ${what}. Nothing was changed.`) }
 
 export async function readBackup(file: Blob): Promise<Backup> {
-  if (file.size > 500 * 1024 * 1024) throw new Bad('This file is over 500 MB, so it is not a Pullquill backup.')
+  if (file.size > 500 * 1024 * 1024) throw new Bad('This file is over 500 MB, so it was not opened.')
   const files = unzip(new Uint8Array(await file.arrayBuffer()))
   const main = files.get('backup.json')
   if (main === undefined) throw new Bad('This ZIP is not a Pullquill backup. The set you download has a different use.')
@@ -47,14 +50,42 @@ export async function readBackup(file: Blob): Promise<Backup> {
   const settings = raw.settings === undefined ? {} : read<Partial<Settings>>(isObj(raw.settings) ? raw.settings : wrong('the settings are not a list of settings'), SETTINGS, 'the settings')
   const texts = new Map<string, BookText>()
   const covers = new Map<string, Blob>()
-  for (const b of Object.values(doc.books)) {
-    const t = readText(files.get(`texts/${b.id}.json`))
-    if (t) texts.set(b.id, t)
+  const books = Object.values(doc.books)
+  const checkList = (value: unknown, expected: Set<string>, what: string) => {
+    if (value === undefined) return
+    if (!Array.isArray(value) || !ids(value) || new Set(value).size !== value.length || value.some((k) => !expected.has(k))) wrong(`the list of ${what} does not match the books`)
+  }
+  const textIds = new Set(books.filter((b) => b.hasText).map((b) => b.id))
+  const coverIds = new Set(books.flatMap((b) => b.cover ? [b.cover] : []))
+  checkList(raw.texts, textIds, 'manuscripts')
+  checkList(raw.covers, coverIds, 'covers')
+  const listed = raw.texts as string[] | undefined
+  const checks = raw.checks === undefined ? undefined : isObj(raw.checks) ? raw.checks : wrong('the manuscript checks are missing')
+  for (const name of files.keys()) {
+    if (name.startsWith('texts/') && !(listed ?? [...textIds]).includes(name.slice(6, -5))) wrong('a manuscript has no matching book')
+    if (name.startsWith('covers/') && !((raw.covers as string[] | undefined) ?? [...coverIds]).includes(name.slice(7))) wrong('a cover has no matching book')
+  }
+  const missingCovers = new Set([...coverIds].filter((key) => !files.has(`covers/${key}`)))
+  for (const b of books) {
+    const bytes = files.get(`texts/${b.id}.json`)
+    const t = readText(bytes)
+    if (t && bytes) {
+      if (checks && checks[b.id] !== textCheck(b, bytes)) wrong(`the manuscript does not match this edition of “${titleOf(b)}”`)
+      const { text } = indexBook(t)
+      for (const l of Object.values(doc.lines)) {
+        if (l.bookId === b.id && l.source === 'book' && !l.was && l.end > l.start && text.slice(l.start, l.end) !== l.words) wrong(`a mark does not match the manuscript of “${titleOf(b)}”`)
+      }
+      texts.set(b.id, t)
+    }
     const c = b.cover && (await readCover(files.get(`covers/${b.cover}`)))
     if (b.cover && c) covers.set(b.cover, c)
   }
-  return { doc, settings, texts, covers, listed: (raw.texts as string[] | undefined) ?? null }
+  const made = str(raw.made) && Number.isFinite(Date.parse(raw.made)) ? new Date(raw.made).toLocaleDateString() : undefined
+  return { doc, settings, texts, covers, missingCovers, made, listed: listed ?? null }
 }
+
+/** Unlike the ZIP checksum, this stays with the book when entries are repacked. */
+export const textCheck = (b: BookRec, bytes: Uint8Array): string => `${b.id}:${b.edition}:${crc32(bytes)}`
 
 /** Every file of the backup. One that does not unpack to what was packed is null. */
 function unzip(zip: Uint8Array): Map<string, Uint8Array | null> {
@@ -180,9 +211,25 @@ function readDoc(d: Any): Doc {
     if (twice(b.pieceIds)) wrong('a post is there twice')
     if (b.pieceIds.some((id) => pieces[id]?.bookId !== b.id)) wrong('a book has lost a post')
   }
-  // Left over from a book that another tab deleted. Nothing on the page ever showed them.
-  for (const l of Object.values(lines)) if (!books[l.bookId]) delete lines[l.id]
-  for (const p of Object.values(pieces)) if (!books[p.bookId]) delete pieces[p.id]
+  for (const l of Object.values(lines)) {
+    if (!books[l.bookId]) wrong('a marked line has lost its book')
+    if (l.source === 'book' && !l.words) wrong('a mark has no words')
+  }
+  for (const p of Object.values(pieces)) {
+    const b = books[p.bookId]
+    if (!b) return wrong('a post has lost its book')
+    const name = `a post in “${titleOf(b)}”`
+    if (!b.pieceIds.includes(p.id) && !p.id.startsWith('draft-') && p.place === undefined) wrong(`${name} is not listed in its set`)
+    if (p.kind === 'line' && p.lineIds.length !== 1) wrong(`${name} needs one line`)
+    if (twice(p.lineIds)) wrong(`${name} lists a line twice`)
+    for (const id of p.lineIds) {
+      const l = lines[id]
+      if (!l) return wrong(`${name} has lost a line`)
+      if (l.bookId !== b.id && !(p.kind === 'seriesLines' && books[l.bookId]?.seriesId === b.seriesId)) wrong(`${name} uses a line from another book`)
+    }
+  }
+  for (const s of Object.values(series)) if (!shelf.includes(s.id)) wrong('a series is missing from the shelf')
+  for (const b of Object.values(books)) if (!series[b.seriesId]?.bookIds.includes(b.id)) wrong('a book is missing from its series')
   for (const s of Object.values(series)) if (!s.bookIds.length && !Object.values(books).some((b) => b.seriesId === s.id)) delete series[s.id]
   return tidyDoc({ series, books, lines, pieces, shelf })
 }
