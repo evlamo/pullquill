@@ -1,0 +1,1 @@
+var e=e=>e.includes(`AppleWebKit/`)&&!/Chrom(?:e|ium)\//.test(e),t=()=>e(navigator.userAgent)&&!matchMedia(`(display-mode: standalone)`).matches?`This browser may clear it after 7 days without a visit. Make a backup today.`:``;export{t};
