@@ -320,6 +320,42 @@ test('one bad caption costs one post, named once, even in the writer’s check',
   expect(doc().lines[a.line]?.bookId).toBe(a.id)
 })
 
+test('opening twice recovers a loose caption only once, including in the next backup', async () => {
+  const a = await add('Brook'), d = await db()
+  await d.put('books', { ...doc().books[a.id]!, pieceIds: [] }, a.id)
+  await d.put('pieces', { ...doc().pieces[a.post]!, lineIds: ['gone'], caption: 'A loose caption.' }, a.post)
+  const tab = await fresh()
+  expect(tab.useStore.getState().toast?.text).toContain('kept in Lines')
+  await tab.reload()
+  const missing: string[] = []
+  const copy = main(await unzip(await tab.makeBackup((x) => missing.push(x)))).doc
+  expect(Object.values(copy.lines).filter((l) => l.words === 'A loose caption.')).toHaveLength(1)
+  expect(copy.pieces[a.post]).toBeUndefined()
+  expect(missing).toEqual([])
+})
+
+test('sharing a first line does not hide a swap of older manuscripts', async () => {
+  const a = await add('Lake'), b = await add('Brook')
+  for (const x of [a, b]) {
+    const text = bookOf(x.id)!.text
+    addLine(x.id, 0, text.indexOf('wind') + 4)
+  }
+  const f = await unzip(await makeBackup()), j = main(f)
+  Reflect.deleteProperty(j, 'checks')
+  Reflect.deleteProperty(j, 'owners')
+  f['backup.json'] = strToU8(JSON.stringify(j))
+  const x = `texts/${a.id}.json`, y = `texts/${b.id}.json`
+  ;[f[x], f[y]] = [f[y]!, f[x]!]
+  await deleteEverything()
+  const result = await restoreBackup(repack(f))
+  expect(result.ok).toBe(true)
+  for (const book of [a, b]) {
+    expect(doc().books[book.id]?.hasText).toBe(false)
+    expect(doc().lines[book.line]?.bookId).toBe(book.id)
+    expect(result.ok && result.notes?.join()).toContain(doc().books[book.id]!.title)
+  }
+})
+
 test('a pair of swapped cover files costs neither book', async () => {
   const a = await add('Lake'), b = await add('Brook')
   for (const [i, book] of [a, b].entries()) {

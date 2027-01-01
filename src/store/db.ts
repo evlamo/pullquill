@@ -210,14 +210,15 @@ async function records(tx: ShelfTransaction, opening?: string[], forBackup = fal
       } catch { /* Leave the mark alone until the manuscript can be read. */ }
     }))
   }
-  const doc = tidyDoc(raw, opening, texts)
+  const spent = new Set<string>()
+  const doc = tidyDoc(raw, opening, texts, spent)
   if (opening && tx.mode === 'readwrite') {
     for (const { table, id, value } of changes(raw, doc).records) {
       const store = tx.objectStore(table)
       if (value) await store.put!(value as never, id)
-      // Keep unattached writing in storage. Only remove a spent post after saving its words.
-      else if (table === 'pieces' && books[pieces[id]!.bookId]?.pieceIds.includes(id)) await store.delete!(id)
     }
+    // Keep unattached writing. Only retire posts whose words are now in Lines.
+    for (const id of spent) await tx.objectStore('pieces').delete!(id)
     if (JSON.stringify(doc.shelf) !== JSON.stringify(raw.shelf)) await tx.objectStore('meta').put!(doc.shelf, 'shelf')
   }
   return { doc, settings }

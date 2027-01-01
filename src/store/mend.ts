@@ -5,7 +5,7 @@ export const brief = (s: string): string => s.length > 40 ? `${s.slice(0, 39)}�
 export const title = (b: BookRec): string => `“${brief(titleOf(b))}”`
 
 /** One rule for opening storage, reading a file and combining shelves. Do not edit Undo's records in place. */
-export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookText>): Doc {
+export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookText>, spent?: Set<string>): Doc {
   const series = { ...d.series }, books = { ...d.books }, lines = { ...d.lines }, pieces = { ...d.pieces }
   for (const s of Object.values(series)) {
     const bookIds = [...new Set(s.bookIds)].filter((id) => books[id]?.seriesId === s.id)
@@ -70,6 +70,7 @@ export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookT
         while (lines[id]) id = `${base}-${++n}`
         lines[id] = { id, words, bookId: b.id, source: 'own', start: 0, end: 0, quotes: 'auto', createdAt: p.madeAt ?? 0 }
       }
+      spent?.add(p.id)
       issues.push(`${name} (left out${saved.length ? ', written words kept in Lines' : ''})`)
       continue
     }
@@ -106,12 +107,18 @@ export function checkLegacy(doc: Doc, texts: Map<string, BookText>, issues: stri
   }
   const marks = Object.values(doc.lines).filter((l) => l.source === 'book' && !l.was && l.end > l.start)
   for (const [id, text] of pages) {
-    const own = marks.filter((l) => l.bookId === id)
-    if (!own.length || own.some((l) => fits(l, text))) continue
+    // Shared words say nothing about which book this is. Look for the marks
+    // unique to each side of a swap, or a second copy of the other text.
+    const missing = marks.filter((l) => l.bookId === id && !fits(l, text))
+    if (!missing.length) continue
     for (const [other, page] of pages) {
       if (id === other) continue
-      const foreign = marks.some((l) => l.bookId === other && fits(l, text))
-      if (foreign && (text === page || own.some((l) => fits(l, page)))) texts.delete(id)
+      const copy = text === page
+      if (!copy && !missing.some((l) => fits(l, page))) continue
+      if (marks.some((l) => l.bookId === other && fits(l, text) && (copy || !fits(l, page)))) {
+        texts.delete(id)
+        break
+      }
     }
   }
 }
