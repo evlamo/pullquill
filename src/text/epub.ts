@@ -14,7 +14,7 @@ const NOTE = /\b(?:noteref|footnote|footnotes|endnote|endnotes|rearnote|rearnote
 const local = (name: string) => name.slice(name.indexOf(':') + 1).toLowerCase()
 
 export function readEpub(bytes: Uint8Array): Opened {
-  const files = unpack(bytes, (n) => /\.(?:opf|xhtml|html?|xml|ncx|css|jpe?g|png)$/i.test(n) || n === 'META-INF/container.xml')
+  const files = unpack(bytes, (n) => /\.(?:opf|xhtml?|xht|html?|xml|ncx|css|jpe?g|png)$/i.test(n) || /(?:^|\/)[^./]+$/.test(n))
   const container = utf8(files.get('META-INF/container.xml'))
   let opfPath = ''
   walkXml(container, { open(n, a) { if (local(n) === 'rootfile') opfPath ||= a('full-path') ?? '' } })
@@ -59,8 +59,9 @@ export function readEpub(bytes: Uint8Array): Opened {
   const paras: Para[] = []
   for (const id of spine) {
     const item = items.get(id)
-    if (!item || !files.has(item.href)) throw new OpenError(`This EPUB is missing “${item?.href || id}” from its reading order. Export it again, then open the new file.`)
-    if (!/html|xml/.test(item.type) || item.props.includes('nav') || skipHrefs.has(item.href)) continue
+    // A stray reference has no file of its own. Only a listed story page is required.
+    if (!item || item.props.split(/\s+/).includes('nav') || skipHrefs.has(item.href) || !/html|xml/.test(item.type) || item.type.startsWith('image/')) continue
+    if (!files.get(item.href)?.length) throw new OpenError(`This EPUB is missing “${item.href || id}” from its reading order. Export it again, then open the new file.`)
     const page = readPage(utf8(files.get(item.href)), italicClasses)
     if (page.skip || !page.paras.length) continue
     const navTitle = navTitles.get(item.href)

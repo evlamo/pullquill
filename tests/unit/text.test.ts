@@ -631,3 +631,24 @@ describe('suggestions', () => {
     for (const x of s) expect(jane.text.slice(x.start, x.end)).toMatch(/[.!?;][”’)]?$/)
   })
 })
+
+it.each(['nav', 'guide', 'stray', 'no ending', 'xht'])('opens both chapters of an EPUB: %s', (way) => {
+  const files = unzipSync(epub())
+  const key = 'OEBPS/content.opf'
+  let opf = new TextDecoder().decode(files[key])
+  if (way === 'nav') delete files['OEBPS/nav.xhtml']
+  if (way === 'guide') {
+    opf = opf.replace('</package>', '<guide><reference type="toc" href="copy.xhtml"/></guide></package>')
+    delete files['OEBPS/copy.xhtml']
+  }
+  if (way === 'stray') opf = opf.replace('</spine>', '<itemref idref="unknown"/></spine>')
+  if (way === 'no ending' || way === 'xht') {
+    const name = way === 'xht' ? 'c1.xht' : 'c1'
+    opf = opf.replace('c1.xhtml', name)
+    files[`OEBPS/${name}`] = files['OEBPS/c1.xhtml']!
+    delete files['OEBPS/c1.xhtml']
+  }
+  files[key] = strToU8(opf)
+  const words = openManuscript('wind.epub', zipSync(files)).text.paras.map((p) => p.t)
+  for (const p of openManuscript('wind.epub', epub()).text.paras) if (!p.h) expect(words).toContain(p.t)
+})
