@@ -206,6 +206,31 @@ describe('a number that one manuscript had is never given to another', () => {
   })
 })
 
+describe('posts made since the backup', () => {
+  test('go as the question says, leave nothing behind, and come back with Undo', async () => {
+    const id = await addBook(novel('Ada'))
+    const l = mark(id, 'Ada counted 3 lamps that night.')
+    const file = await makeBackup()
+    const post = keepPiece(linePiece(doc(), doc().lines[l]!))
+    const open = 'draft-' + id + '-trope'
+    note((d) => ({ ...d, pieces: { ...d.pieces, [open]: { ...post, id: open, kind: 'trope', lineIds: [], hook: 'Still at it' } } }))
+    await flush()
+    const was = copy(doc())
+    const { asked, ask } = answers(true)
+    expect((await restoreBackup(file, ask)).ok).toBe(true)
+    expect(asked).toHaveLength(1)
+    expect(doc().books[id]!.pieceIds).toEqual([])
+    // What was still being made is no post yet, and stays.
+    expect(Object.keys(doc().pieces)).toEqual([open])
+    await flush()
+    expect(Object.keys(await disk()).filter((k) => k.startsWith('pieces'))).toEqual([`pieces ${open}`])
+    undo()
+    await flush()
+    expect(doc()).toEqual(was)
+    expect((await restart()).useStore.getState().doc).toEqual(was)
+  })
+})
+
 describe('a damaged backup', () => {
   const two = async () => {
     const a = await addBook(novel('Ines'))

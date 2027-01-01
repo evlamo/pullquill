@@ -5,7 +5,7 @@ import { showLine } from '../text/shown.ts'
 import type { BookText } from '../text/types.ts'
 import { moveLines } from './actions.ts'
 import { db, Moved, sameText, Taken, tidyDoc, type Files } from './db.ts'
-import { lostText, newId, SCHEMA, titleOf, type BookRec, type Doc, type Line, type Series, type Settings } from './model.ts'
+import { lostText, newId, SCHEMA, titleOf, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
 import { APP, Bad, readBackup, type Backup } from './read.ts'
 import { commitWhole, coverBlob, DEFAULTS, editionFor, flush, loadCoverUrls, loadText, plainText, readSettings, reload, sameBytes, textAt, textKey, useStore, whyNot } from './store.ts'
 
@@ -202,9 +202,12 @@ async function decide(doc: Doc, backup: Backup): Promise<Plan> {
 
   const next = (now: Doc): Doc => {
     const [first, then] = kept.size ? [now.shelf, doc.shelf] : [doc.shelf, now.shelf]
+    // Posts made since then go. What is still being made is no post yet, and stays.
+    const since = (p: Piece) => !!doc.books[p.bookId] && !doc.pieces[p.id] && (!p.id.startsWith('draft-') || now.books[p.bookId]?.pieceIds.includes(p.id))
+    const pieces = Object.fromEntries(Object.entries(now.pieces).filter(([, p]) => !since(p)))
     const all = tidyDoc({
       series: { ...now.series, ...Object.fromEntries(Object.values(doc.series).map((s) => [s.id, { ...s, bookIds: orderOf(s, now) }])) },
-      books: { ...now.books, ...doc.books }, lines: { ...now.lines, ...Object.assign({}, ...own(now).map((m) => m.lines)), ...doc.lines }, pieces: { ...now.pieces, ...doc.pieces },
+      books: { ...now.books, ...doc.books }, lines: { ...now.lines, ...Object.assign({}, ...own(now).map((m) => m.lines)), ...doc.lines }, pieces: { ...pieces, ...doc.pieces },
       shelf: [...first, ...then.filter((s) => !first.includes(s))],
     })
     // A series goes when its last book went back to another one.
