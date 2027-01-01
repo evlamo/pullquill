@@ -74,7 +74,7 @@ Everything is in an IndexedDB database called `pullquill`, through [idb](https:/
 
 Several tabs stay in step with a `BroadcastChannel`.
 
-A backup is a ZIP with `backup.json`, one JSON file for each manuscript and the cover pictures. `src/store/backup.ts` checks each field when restoring and leaves out fields it doesn't know. Records keep their ids, so a book that is already on the shelf goes back to the copy in the backup, after a question if the two differ. Other books are left alone. A manuscript that is missing or damaged costs only itself. The backup's settings replace the current ones.
+A backup is a ZIP with `backup.json`, one JSON file for each manuscript and the cover pictures. `src/store/backup.ts` checks each field when restoring and leaves out fields it doesn't know. Records keep their ids, so a book that is already on the shelf goes back to the copy in the backup, after a question if the two differ. Other books are left alone, apart from the series they share with a book in the backup, which is part of the question. A book that is here stays as it is, with its series and the settings, when its manuscript is damaged in the backup, or was not in it and is here. Otherwise the backup's settings replace the current ones.
 
 ## Hosting
 

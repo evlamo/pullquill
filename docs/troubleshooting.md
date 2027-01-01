@@ -82,8 +82,8 @@ Work is kept per browser, per device and per address. Check these first:
 
 Restoring an old backup over newer work takes a book back to how it was then. You are asked first, and **Undo** stands in the note if it was a mistake.
 
-- **"The manuscript of … is not whole in this backup."** Every other book in the backup is restored. For the one that is named, the marks and captions come back. Open the book and add its file again.
-- **"This backup is not complete."** You see this when the backup is made. A manuscript or cover could not be read from this browser. Everything else is in the file. Keep your own copy of what is named.
+- **"The manuscript of … is not whole in this backup"** or **"is not in this backup."** The other books in the backup are restored. If the note says that your copy here was not changed, there is nothing to do. Otherwise the marks and captions of the named book come back. Open the book and add its file again.
+- **"This backup is not complete."** You see this when the backup is made. A manuscript or cover is not in this browser any more or could not be read. Everything else is in the file. Keep your own copy of what is named.
 - **"The set you download has a different use."** You chose the ZIP of posts. The backup's name begins with `pullquill-backup-`.
 - **"This backup came from a newer version of Pullquill."** Reload the page to update, then try again.
 - **"This is not a ZIP file, or it is damaged."** Some computers unpack ZIP files as they arrive. Look for the original file, or copy the backup again from where you kept it.

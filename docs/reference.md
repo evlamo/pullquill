@@ -222,14 +222,15 @@ Five things may change, and none of them changes a word:
 
 ## Backups
 
-**Back up** saves `pullquill-backup-YYYY-MM-DD.zip`, with your books, marks, covers, sets and settings. If a manuscript or cover can't be read, the backup is made without it and a note names it. **Restore a backup** checks the whole file before it changes anything. Every whole book is restored, and one that is not whole is named.
+**Back up** saves `pullquill-backup-YYYY-MM-DD.zip`, with your books, marks, covers, sets and settings. If a manuscript or cover is not in this browser any more or can't be read, the backup is made without it, and a note and the `READ-ME.txt` in the file name it. **Restore a backup** checks the whole file before it changes anything. Every whole book is restored, and one that is not whole is named.
 
 What restoring does to work that is already there:
 
 - Books that are not in the backup stay as they are.
-- A book whose manuscript is damaged in the backup is left as it is here.
+- If a book on your shelf has its look, name or order from a series that is in the backup, you are asked first, because that goes back too.
+- A book that is here stays as it is when its manuscript is damaged in the backup, or when the backup was made without the manuscript and your copy here has one. Its series and your settings stay too. Another book of that series goes back without the series, or comes back in a series of its own, and the note says which.
 - A book that is in both goes back to how it was in the backup, with its details, marks and posts. Lines you marked since then are kept. If the two are not the same you are asked first, and **Undo** in the note reverses it.
-- Your settings, such as the pen name for new books, are replaced by the ones in the backup. **Undo** does not bring those back.
+- Your settings, such as the pen name for new books, are replaced by the ones in the backup, unless a book stayed as it is for the reason above. **Undo** does not bring those back.
 
 The set ZIP you download for posting is a different file and can't be restored.
 

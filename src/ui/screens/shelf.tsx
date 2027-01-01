@@ -34,7 +34,7 @@ export default function Shelf() {
       {all.map((s) => <Group key={s.id} s={s} />)}
       <section className="shelf-foot">
         <h2>Backup</h2>
-        <p>One file with every book, mark and cover. It opens in any browser. It holds your manuscripts, so keep it private.</p>
+        <p>One file with every book, mark and cover. It holds your manuscripts, so keep it private.</p>
         <BackupButtons />
         {all.length > 0 && !all.some((s) => s.sample) && <p><button type="button" className="link" onClick={() => void trySample()}>Add the Jane Eyre sample</button></p>}
       </section>

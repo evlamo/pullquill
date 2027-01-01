@@ -8,12 +8,15 @@ This version is about not losing work and not posting a spoiler by accident. Wor
 
 ### Fixed
 
-- One missing or damaged manuscript no longer stops a whole backup from being restored. Every whole book comes back, and a note names the one that is not whole. If a manuscript can't be read while a backup is made, that is said at once.
+- One missing or damaged manuscript no longer stops a whole backup from being restored. Every whole book comes back, and a note names the one that is not whole. A book that is already on your shelf then stays as it is, with its look and its series.
+- A backup with a card split by hand, or with a break moved or removed, can be restored. Before, it was refused. Backups made by version 1.1.1 with such a break can be restored too.
+- If the browser no longer has a manuscript when a backup is made, that is said at once and again when you restore. Such a backup never takes the place of a book that has its manuscript here.
+- Captions and lines of more than 10,000 characters come back from a backup whole.
 - **Undo** after deleting a book stores its manuscript again, also when a second tab was open.
 - The warning about full storage stays until the text that did not fit is stored. If a manuscript was never stored, you are told at the next start which book it is.
 - A late line is still asked about after you retype it, paste it in your own words, bring in a new edition, or add a book to its series.
 - The ZIP of a set holds the posts as they are on the screen. Before, a post changed or removed while the files were being made went in as it was.
-- A post says **saved** only after its file was handed over, and no longer after its words or look change.
+- A post says **saved** only after its file was handed over, and no longer after its words or look change. That now goes for posts saved with version 1.1.1 too.
 - Settings changed in two tabs no longer undo each other.
 - Marking a suggested line no longer scrolls the list of suggestions away.
 - A Word file with tracked changes says that it was read as if you had accepted them all. The note was written before but never shown.
