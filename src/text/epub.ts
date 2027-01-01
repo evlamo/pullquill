@@ -59,7 +59,8 @@ export function readEpub(bytes: Uint8Array): Opened {
   const paras: Para[] = []
   for (const id of spine) {
     const item = items.get(id)
-    if (!item || !/html|xml/.test(item.type) || item.props.includes('nav') || skipHrefs.has(item.href)) continue
+    if (!item || !files.has(item.href)) throw new OpenError(`This EPUB is missing “${item?.href || id}” from its reading order. Export it again, then open the new file.`)
+    if (!/html|xml/.test(item.type) || item.props.includes('nav') || skipHrefs.has(item.href)) continue
     const page = readPage(utf8(files.get(item.href)), italicClasses)
     if (page.skip || !page.paras.length) continue
     const navTitle = navTitles.get(item.href)

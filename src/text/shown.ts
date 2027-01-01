@@ -32,8 +32,9 @@ export const isLost = (l: Pick<LineRef, 'source' | 'start' | 'end'>): boolean =>
 
 /** Builds the words that go on screen from the book itself, never from a stored copy. Only a line that is no longer in the book shows its old words, and no file is made of those. */
 export function showLine(line: LineRef, book: Book | null): Shown {
-  if (line.source === 'own' || !book || isLost(line)) {
-    const text = ((isLost(line) && line.was) || line.words).replace(/\s+/g, ' ').trim()
+  if (line.source === 'own' || !book || isLost(line) || book.text.slice(line.start, line.end) !== line.words) {
+    const words = line.words.replace(/\s+/g, ' ').trim()
+    const text = isLost(line) && line.was?.includes(words) ? line.was : words
     return finish({ text, italics: [], paragraphs: [], added: { open: '', close: '' }, notes: [], spoken: false, unsure: false }, line)
   }
   const raw = book.text.slice(line.start, line.end)

@@ -24,6 +24,20 @@ function mark(b: Book, words: string, extra: Partial<LineRef> = {}): LineRef {
 const book = (text: string) => indexBook(openPasted(text).text)
 const std = (l: LineRef, b: Book) => standing(l, b, (p) => chapterAt(b, p)).kind
 
+it('names an absent chapter rather than opening half the EPUB', () => {
+  const files = unzipSync(epub())
+  delete files['OEBPS/c2.xhtml']
+  expect(() => openManuscript('wind.epub', zipSync(files))).toThrow(/c2.xhtml/)
+})
+
+it('does not show the wrong words at an old position', () => {
+  const before = book('The wind blew from the west.')
+  const after = book('The wind blew from the east.')
+  const line = mark(before, 'west')
+  expect(showLine(line, after).text).toBe('west')
+  expect(std(line, after)).toBe('changed')
+})
+
 describe('opening the sample novels', () => {
   it('finds every chapter', () => {
     const story = (b: Book) => b.chapters.filter((c) => c.kind === 'story')
