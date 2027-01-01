@@ -1,6 +1,6 @@
 import { deleteDB, openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { BookText } from '../text/types.ts'
-import { EMPTY, SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series } from './model.ts'
+import { EMPTY, SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
 
 export const DB_NAME = 'pullquill'
 
@@ -42,7 +42,7 @@ export async function wipe(): Promise<void> {
 }
 
 const TABLES = ['series', 'books', 'lines', 'pieces'] as const
-const OPEN: (Table | 'meta')[] = [...TABLES, 'meta']
+const OPEN = [...TABLES, 'meta'] as const
 export type Table = (typeof TABLES)[number]
 export interface Change { table: Table; id: string; value?: unknown }
 
@@ -59,16 +59,72 @@ export function changes(a: Doc, b: Doc): { records: Change[]; shelf: boolean } {
   return { records, shelf: a.shelf !== b.shelf }
 }
 
-export async function saveChanges(a: Doc, b: Doc): Promise<void> {
+/** Manuscripts and covers by their key in storage. */
+export interface Files { texts: Map<string, BookText>; covers: Map<string, Blob> }
+/** Another manuscript is stored under this number already, by another tab. It is never written over. */
+export class Taken extends Error {
+  key: string
+  constructor(key: string) { super('Another tab stored another manuscript under this number.'); this.key = key }
+}
+/** Another tab saved something in the meantime. `ids` are the books whose manuscript it changed. */
+export class Moved extends Error {
+  ids: string[]
+  constructor(ids: string[] = []) { super('Another tab saved something else at the same moment. Try again.'); this.ids = ids }
+}
+
+/** A manuscript, with or without the index made from it. */
+export type AnyText = { readonly [K in keyof BookText]: Readonly<BookText[K]> }
+export const sameText = (a: AnyText, b: AnyText): boolean => {
+  const plain = (t: AnyText) => JSON.stringify([t.paras.map((p) => [p.t, p.i?.length ? p.i : 0, !!p.h]), t.chapters.map((c) => [c.id, c.title, c.start, c.kind])])
+  return a === b || plain(a) === plain(b)
+}
+
+/**
+ * Writes what changed between two states, with the files and settings that belong to it, in one transaction: all of it is
+ * stored or nothing is. Gives back the settings as they are stored now. `sure` are the books that must still be there as they are.
+ */
+export async function save(a: Doc, b: Doc, o: { files?: Files; settings?: { base: Settings; change: Partial<Settings> }; sure?: Doc['books'] } = {}): Promise<Settings | undefined> {
   const c = changes(a, b)
-  if (!c.records.length && !c.shelf) return
-  const tx = (await db()).transaction(OPEN, 'readwrite')
-  for (const r of c.records) {
-    if (r.value === undefined) void tx.objectStore(r.table).delete(r.id)
-    else void tx.objectStore(r.table).put(r.value as never, r.id)
+  if (!c.records.length && !c.shelf && !o.files && !o.settings) return undefined
+  const tx = (await db()).transaction([...OPEN, 'texts', 'covers'] as const, 'readwrite')
+  const done = tx.done
+  done.catch(() => undefined)
+  /** One refused write ends the whole transaction, and that is reported once, below. */
+  const quiet = (p: Promise<unknown>): void => { p.catch(() => undefined) }
+  let all: Settings | undefined
+  try {
+    if (o.sure) {
+      const plain = (x: BookRec[]) => JSON.stringify(x.sort((p, q) => (p.id < q.id ? -1 : 1)))
+      if (plain(await tx.objectStore('books').getAll()) !== plain(Object.values(o.sure))) throw new Moved()
+    }
+    for (const [key, text] of o.files?.texts ?? []) {
+      const there = await tx.objectStore('texts').get(key)
+      if (!there) quiet(tx.objectStore('texts').put(text, key))
+      else if (!sameText(there, text)) throw new Taken(key)
+    }
+    for (const [key, blob] of o.files?.covers ?? []) if (!(await tx.objectStore('covers').getKey(key))) quiet(tx.objectStore('covers').put(blob, key))
+    if (o.settings) {
+      all = { ...o.settings.base, ...((await tx.objectStore('meta').get('settings')) as Partial<Settings> | undefined), ...o.settings.change }
+      quiet(tx.objectStore('meta').put(all, 'settings'))
+    }
+    // A tab that has not heard of a new manuscript yet never puts the old one back in its place.
+    const moved: string[] = []
+    for (const { table, id, value } of c.records) {
+      const was = table === 'books' && value ? a.books[id] : undefined
+      const there = was && (await tx.objectStore('books').get(id))
+      if (there && (there.edition !== was.edition || there.hasText !== was.hasText)) moved.push(id)
+    }
+    if (moved.length) throw new Moved(moved)
+    for (const r of c.records) quiet(r.value === undefined ? tx.objectStore(r.table).delete(r.id) : tx.objectStore(r.table).put(r.value as never, r.id))
+    if (c.shelf) quiet(tx.objectStore('meta').put(b.shelf, 'shelf'))
+    // Said outright, so the browser finishes it even when the tab is closed right now.
+    tx.commit()
+  } catch (e) {
+    try { tx.abort() } catch { /* It ended by itself. */ }
+    throw e
   }
-  if (c.shelf) void tx.objectStore('meta').put(b.shelf, 'shelf')
-  await tx.done
+  await done
+  return all
 }
 
 export async function loadDoc(): Promise<Doc> {
@@ -87,16 +143,16 @@ export function tidyDoc(d: Doc): Doc {
   const series = { ...d.series }
   const books = { ...d.books }
   for (const s of Object.values(series)) {
-    const ids = s.bookIds.filter((id) => books[id]?.seriesId === s.id)
+    const ids = [...new Set(s.bookIds)].filter((id) => books[id]?.seriesId === s.id)
     if (ids.length !== s.bookIds.length) series[s.id] = { ...s, bookIds: ids }
   }
   for (const b of Object.values(books)) {
     const s = series[b.seriesId]
     if (s && !s.bookIds.includes(b.id)) series[s.id] = { ...s, bookIds: [...s.bookIds, b.id] }
-    const pieceIds = b.pieceIds.filter((id) => d.pieces[id])
+    const pieceIds = [...new Set(b.pieceIds)].filter((id) => d.pieces[id])
     if (pieceIds.length !== b.pieceIds.length) books[b.id] = { ...b, pieceIds }
   }
-  const shelf = [...d.shelf.filter((id) => series[id]), ...Object.keys(series).filter((id) => !d.shelf.includes(id))]
+  const shelf = [...new Set([...d.shelf.filter((id) => series[id]), ...Object.keys(series)])]
   return { ...d, series, books, shelf }
 }
 

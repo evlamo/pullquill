@@ -1,27 +1,29 @@
 import { create } from 'zustand'
-import { stamped } from '../kit/ready.ts'
 import { indexBook, type Book } from '../text/book.ts'
 import type { BookText } from '../text/types.ts'
 import type { VideoKind } from '../render/encode.ts'
-import { db, getMeta, loadDoc, saveChanges, wipe } from './db.ts'
-import { EMPTY, titleOf, type Doc, type Settings } from './model.ts'
+import { db, getMeta, loadDoc, Moved, sameText, save, Taken, wipe, type AnyText, type Files } from './db.ts'
+import { EMPTY, newId, titleOf, type Doc, type Settings } from './model.ts'
 
 /** All state. Changes to the document go through commit(), which saves and can be undone. */
+
+/** One step that Undo takes back. A restored backup may have changed settings too, and they go back with it. */
+interface Step { doc: Doc; label: string; settings?: { was: Partial<Settings>; now: Partial<Settings> } }
 
 interface State {
   ready: boolean
   /** Set when the browser refuses to store anything. */
   storage: 'ok' | 'blocked' | 'full'
   doc: Doc
-  past: { doc: Doc; label: string }[]
-  future: { doc: Doc; label: string }[]
+  past: Step[]
+  future: Step[]
   settings: Settings
   video: VideoKind | 'checking'
   coverUrls: Record<string, string>
   toast: { id: number; text: string; undo?: boolean; bad?: boolean } | null
 }
 
-const DEFAULTS: Settings = { id: 'settings', pen: '', website: '', note: '', textSize: 1, overlay: false, credit: false }
+export const DEFAULTS: Settings = { id: 'settings', pen: '', website: '', note: '', textSize: 1, overlay: false, credit: false }
 const KEEP = 100
 
 export const useStore = create<State>(() => ({
@@ -47,73 +49,204 @@ let wrote = 0
 /** The first change is saved at once. Quick ones after it are gathered up. */
 function scheduleSave(): void {
   clearTimeout(timer)
-  timer = setTimeout(() => void flush(), Date.now() - wrote > 1000 ? 0 : 250)
+  if (Date.now() - wrote > 1000) void flush()
+  else timer = setTimeout(() => void flush(), 250)
 }
 
-/** Files and settings the browser refused. Each is tried again with the next save, and the warning stays until all of them are stored. */
-const owed = new Map<string, () => Promise<unknown>>()
+/** Manuscripts and covers that are not stored yet. Each goes in together with the record that points to it. */
+const waiting: Files = { texts: new Map(), covers: new Map() }
+/** Settings changed here and not stored yet. Only these are written, so a second tab keeps the ones it changed. */
+let mine: Partial<Settings> = {}
+/** Set while a restored backup is only in this tab. It is stored as a whole or not at all. */
+let whole = false
 
-async function store(name: string, put: () => Promise<unknown>): Promise<void> {
-  try {
-    await put()
-    owed.delete(name)
-  } catch (e) {
-    owed.set(name, put)
-    failed(e)
+/** What is waiting and belongs to a book in this state. A file no book points to is not stored. */
+function filesFor(d: Doc): Files | undefined {
+  const files: Files = { texts: new Map(), covers: new Map() }
+  for (const b of Object.values(d.books)) {
+    const key = textKey(b.id, b.edition)
+    const text = b.hasText && waiting.texts.get(key)
+    const cover = b.cover && waiting.covers.get(b.cover)
+    if (text) files.texts.set(key, text)
+    if (b.cover && cover) files.covers.set(b.cover, cover)
   }
+  return files.texts.size || files.covers.size ? files : undefined
 }
 
 /** Writes everything still waiting. Safe to call at any time. */
 export function flush(): Promise<void> {
   clearTimeout(timer)
   wrote = Date.now()
-  writing = writing.then(async () => {
-    const from = saved
-    const to = get().doc
-    if (from === to && !owed.size) return
-    try {
-      if (from !== to) {
-        await saveChanges(from, to)
-        saved = to
-        channel?.postMessage('changed')
-      }
-      await keepFiles(from, to)
-      if (!owed.size && get().storage !== 'ok') set({ storage: 'ok' })
-    } catch (e) {
-      failed(e)
-    }
-  })
+  writing = writing.then(write).catch(failed)
   return writing
 }
 
-/**
- * Every manuscript and cover the books point to is stored too. A book that comes back with Undo may have lost its
- * files in the meantime, and a file that did not fit is tried again. A file no book points to is let go.
- */
-async function keepFiles(from: Doc, to: Doc): Promise<void> {
-  const wanted = new Set<string>()
-  for (const b of Object.values(to.books)) {
-    const was = from.books[b.id]
-    const key = textKey(b.id, b.edition)
-    const text = b.hasText && books.get(key)
-    const cover = b.cover && blobs.get(b.cover)
-    if (b.hasText) wanted.add(`texts ${key}`)
-    if (b.cover) wanted.add(`covers ${b.cover}`)
-    if (text && !(was?.hasText && was.edition === b.edition) && !(await (await db()).getKey('texts', key))) await storeText(key, { paras: [...text.paras], chapters: [...text.chapters] })
-    if (b.cover && cover && was?.cover !== b.cover && !(await (await db()).getKey('covers', b.cover))) await storeCover(b.cover, cover)
-  }
-  for (const [name, put] of [...owed]) {
-    if (name === 'settings' || wanted.has(name)) await store(name, put)
-    else owed.delete(name)
+async function write(): Promise<void> {
+  for (let n = 0; n < 9; n++) {
+    const from = saved
+    const to = get().doc
+    const files = filesFor(to)
+    const change = Object.keys(mine).length ? mine : undefined
+    if (from === to && !files && !change && get().storage === 'ok') return
+    try {
+      const all = await save(from, to, { files: files ?? (from === to ? { texts: new Map(), covers: new Map() } : undefined), settings: change && { base: get().settings, change } })
+      stored(from, to, files, change, all)
+      whole = false
+      // A book that came back with Undo may have lost its files in the meantime.
+      if (await missing(from, to)) continue
+      if (get().storage !== 'ok') set({ storage: 'ok' })
+      return
+    } catch (e) {
+      if (e instanceof Taken) await renumber(e.key)
+      else if (e instanceof Moved) await takeTheirs(e.ids)
+      else {
+        // No room for a file of a new book. Its marks are stored all the same. Nothing that is stored is given up for it.
+        if (files && !whole && adds(from, to, files)) {
+          try {
+            const all = await save(from, to, { settings: change && { base: get().settings, change } })
+            stored(from, to, undefined, change, all)
+          } catch { /* Then there is no room for anything. */ }
+        }
+        return failed(e)
+      }
+    }
   }
 }
 
-const storeText = (key: string, text: BookText) => store(`texts ${key}`, async () => (await db()).put('texts', text, key))
-const storeCover = (key: string, blob: Blob) => store(`covers ${key}`, async () => (await db()).put('covers', blob, key))
+/** Notes what is in storage now, and tells the other tabs. */
+function stored(from: Doc, to: Doc, files: Files | undefined, change: Partial<Settings> | undefined, all: Settings | undefined): void {
+  saved = to
+  for (const [key, text] of files?.texts ?? []) if (waiting.texts.get(key) === text) waiting.texts.delete(key)
+  for (const [key, blob] of files?.covers ?? []) if (waiting.covers.get(key) === blob) waiting.covers.delete(key)
+  if (change && all) {
+    mine = Object.fromEntries(Object.entries(mine).filter(([k, v]) => change[k as keyof Settings] !== v))
+    set({ settings: { ...all, ...mine } })
+    channel?.postMessage('settings')
+  }
+  if (from !== to) channel?.postMessage('changed')
+}
+
+/** Whether these files only add to what is stored, so that a record saved without them takes nothing away. */
+const adds = (from: Doc, to: Doc, files: Files): boolean => Object.values(to.books).every((b) => {
+  const was = from.books[b.id]
+  return !(files.texts.has(textKey(b.id, b.edition)) && was?.hasText && was.edition !== b.edition) && !(b.cover && files.covers.has(b.cover) && was?.cover && was.cover !== b.cover)
+})
+
+/** Files that books point to since this step and that are in memory only. They wait for the next write. */
+async function missing(from: Doc, to: Doc): Promise<boolean> {
+  let some = false
+  for (const b of Object.values(to.books)) {
+    const was = from.books[b.id]
+    if (was === b) continue
+    const key = textKey(b.id, b.edition)
+    const text = b.hasText && !(was?.hasText && was.edition === b.edition) && books.get(key)
+    const cover = b.cover && was?.cover !== b.cover && blobs.get(b.cover)
+    if (text && !(await (await db()).getKey('texts', key))) { waiting.texts.set(key, plainText(text)); some = true }
+    if (b.cover && cover && !(await (await db()).getKey('covers', b.cover))) { waiting.covers.set(b.cover, cover); some = true }
+  }
+  return some
+}
+
+/**
+ * The one place that gives out numbers for manuscripts. A number that this book ever had, in storage, in memory or in a
+ * step of Undo or Redo, is never given to another manuscript.
+ */
+export async function nextEdition(bookId: string): Promise<number> {
+  const s = get()
+  const keys = [...books.keys(), ...waiting.texts.keys()]
+  try { keys.push(...(await (await db()).getAllKeys('texts'))) } catch { /* Then only this tab has any. */ }
+  const used = keys.filter((k) => k.startsWith(`${bookId}:`)).map((k) => Number(k.slice(bookId.length + 1)) || 0)
+  for (const d of [s.doc, saved, ...[...s.past, ...s.future].map((h) => h.doc)]) used.push(d.books[bookId]?.edition ?? 0)
+  return Math.max(0, ...used) + 1
+}
+
+/** The number a manuscript gets: the one it asks for, unless another manuscript has it or may have had it. */
+export async function editionFor(bookId: string, wanted: number, text: BookText): Promise<number> {
+  const there = await textAt(textKey(bookId, wanted)).catch(() => undefined)
+  if (there) return sameText(there, text) ? wanted : nextEdition(bookId)
+  const s = get()
+  return [s.doc, ...[...s.past, ...s.future].map((h) => h.doc)].some((d) => d.books[bookId]?.hasText && d.books[bookId].edition === wanted) ? nextEdition(bookId) : wanted
+}
+
+/** Another tab stored another manuscript under this number. The one in this tab gets a new number in every step. */
+async function renumber(key: string): Promise<void> {
+  const at = key.lastIndexOf(':')
+  const [id, old] = [key.slice(0, at), Number(key.slice(at + 1))]
+  const edition = await nextEdition(id)
+  const [book, text] = [books.get(key), waiting.texts.get(key)]
+  if (book) books.set(textKey(id, edition), book)
+  if (text) waiting.texts.set(textKey(id, edition), text)
+  books.delete(key)
+  waiting.texts.delete(key)
+  note((d) => (d.books[id]?.edition === old ? { ...d, books: { ...d.books, [id]: { ...d.books[id], edition } } } : d))
+}
+
+/** Another tab gave these books another manuscript while this tab had changes waiting. That one stays, and the page says so. */
+async function takeTheirs(moved: string[]): Promise<void> {
+  const theirs = await loadDoc()
+  // One that is gone by now has nothing to take.
+  const ids = moved.filter((id) => theirs.books[id])
+  if (!ids.length) return
+  const take = (d: Doc): Doc => ids.reduce((x, id) => withBook(x, theirs, id), d)
+  saved = take(saved)
+  set((s) => ({ doc: take(s.doc) }))
+  toast(`Another tab changed the manuscript of ${ids.map((id) => `“${titleOf(get().doc.books[id])}”`).join(' and ')}. This tab shows that one now, with its marks. Changes you made to it here in the last moment are not in it.`, { bad: true })
+}
+
+/** One book with its marks and posts as they are in another state. Its series stays as it is here. */
+const withBook = (d: Doc, from: Doc, id: string): Doc => {
+  const own = <T extends { bookId: string }>(here: Record<string, T>, there: Record<string, T>) => Object.fromEntries([...Object.entries(here).filter(([, x]) => x.bookId !== id), ...Object.entries(there).filter(([, x]) => x.bookId === id)])
+  return { ...d, books: { ...d.books, [id]: { ...from.books[id]!, seriesId: d.books[id]!.seriesId } }, lines: own(d.lines, from.lines), pieces: own(d.pieces, from.pieces) }
+}
+
+/** What a change brings along that is not in the records. */
+export interface Brought { files: Files; settings?: Partial<Settings>; /** Only when no other tab changed a book since this tab last looked. */ sure?: boolean }
+
+/**
+ * A change that puts manuscripts, covers or settings in place. All of it is stored first, in one transaction, and only
+ * then shown. If the browser refuses, this throws and nothing is changed. Only when the browser already saved nothing
+ * before does it work in this tab alone, and then the answer is false.
+ */
+export function commitWhole(label: string, next: (d: Doc) => Doc, o: Brought): Promise<boolean> {
+  const run = async (): Promise<boolean> => {
+    await write()
+    const keep = get().storage === 'ok'
+    const before = get().doc
+    const to = next(before)
+    const change = o.settings && Object.keys(o.settings).length ? o.settings : undefined
+    const now = get().settings
+    const was = change && Object.fromEntries(Object.keys(change).map((k) => [k, now[k as keyof Settings]]))
+    let all: Settings | undefined
+    if (keep) {
+      const from = saved
+      all = await save(from, to, { files: o.files, settings: change && { base: now, change }, sure: o.sure ? from.books : undefined })
+      stored(from, to, o.files, change, all)
+    } else {
+      for (const [key, text] of o.files.texts) waiting.texts.set(key, text)
+      for (const [key, blob] of o.files.covers) waiting.covers.set(key, blob)
+      mine = { ...mine, ...change }
+      whole = true
+    }
+    for (const [key, text] of o.files.texts) books.set(key, indexBook(text))
+    for (const [key, blob] of o.files.covers) remember(key, blob)
+    lastKey = ''
+    // Something typed while this was written is not lost: the change is made once more on top of it.
+    set((s) => ({ doc: s.doc === before ? to : next(s.doc), settings: { ...s.settings, ...change }, past: [...s.past, { doc: s.doc, label, settings: change && { was: was!, now: change } }].slice(-KEEP), future: [], toast: staleToast(s.toast) }))
+    useTexts.setState((s) => ({ n: s.n + 1 }))
+    if (get().doc !== saved) scheduleSave()
+    return keep
+  }
+  const done = writing.then(run)
+  writing = done.then(() => undefined, () => undefined)
+  return done
+}
+
+/** Why the browser did not store something, in words for the author. */
+export const whyNot = (e: unknown): string => (isFull(e) ? 'This browser’s storage is full' : 'This browser won’t let Pullquill save')
+const isFull = (e: unknown): boolean => e instanceof DOMException && e.name === 'QuotaExceededError'
 
 function failed(e: unknown): void {
-  const full = e instanceof DOMException && e.name === 'QuotaExceededError'
-  set({ storage: full ? 'full' : 'blocked' })
+  set({ storage: isFull(e) ? 'full' : 'blocked' })
 }
 
 if (typeof window !== 'undefined') {
@@ -129,7 +262,7 @@ const staleToast = (t: State['toast']): State['toast'] => (t?.undo ? null : t)
 
 /** Changes the document. Quick changes of the same kind, such as typing, count as one step. Says whether anything changed. */
 export function commit(label: string, change: (d: Doc) => Doc, group = ''): boolean {
-  const before = stamped(get().doc)
+  const before = get().doc
   const next = change(before)
   if (next === before) return false
   const now = Date.now()
@@ -157,24 +290,25 @@ function named(label: string, a: Doc, b: Doc): string {
   return `${rec ? ` in ${titleOf(rec)}` : ''}: ${label.toLowerCase()}`
 }
 
-export function undo(): void {
-  const { past, doc, future } = get()
-  const last = past.at(-1)
+export const undo = (): void => step('past', 'future', 'Undone')
+export const redo = (): void => step('future', 'past', 'Redone')
+
+function step(from: 'past' | 'future', to: 'past' | 'future', says: string): void {
+  const s = get()
+  const last = s[from].at(-1)
   if (!last) return
   lastKey = ''
-  set({ doc: last.doc, past: past.slice(0, -1), future: [...future, { doc, label: last.label }] })
-  toast(`Undone${named(last.label, doc, last.doc)}`)
-  scheduleSave()
-}
-
-export function redo(): void {
-  const { past, doc, future } = get()
-  const next = future.at(-1)
-  if (!next) return
-  lastKey = ''
-  set({ doc: next.doc, future: future.slice(0, -1), past: [...past, { doc, label: next.label }] })
-  toast(`Redone${named(next.label, doc, next.doc)}`)
-  scheduleSave()
+  const back: Partial<Settings> = {}
+  if (last.settings) {
+    const [here, there] = from === 'past' ? [last.settings.now, last.settings.was] : [last.settings.was, last.settings.now]
+    // A setting the author changed since then is no part of this step, and stays.
+    for (const k of Object.keys(there) as (keyof Settings)[]) if (s.settings[k] === here[k]) Object.assign(back, { [k]: there[k] })
+    mine = { ...mine, ...back }
+  }
+  set({ doc: last.doc, settings: { ...s.settings, ...back }, [from]: s[from].slice(0, -1), [to]: [...s[to], { ...last, doc: s.doc }] })
+  toast(`${says}${named(last.label, s.doc, last.doc)}`)
+  // Written right now, not in a moment: the tab may be closed the next second.
+  void flush()
 }
 
 // Manuscripts and covers
@@ -214,12 +348,23 @@ export async function loadText(bookId: string): Promise<Book | null> {
   return p
 }
 
-export async function putText(bookId: string, edition: number, text: BookText): Promise<Book> {
-  const b = indexBook(text)
-  books.set(textKey(bookId, edition), b)
-  await storeText(textKey(bookId, edition), text)
+/** A manuscript as it is stored, without the index that is made from it. */
+export const plainText = (b: AnyText): BookText => ({ paras: [...b.paras], chapters: [...b.chapters] })
+
+/** The manuscript under this number, from memory or storage. */
+export async function textAt(key: string): Promise<BookText | undefined> {
+  const have = books.get(key) ?? waiting.texts.get(key)
+  return have ? plainText(have) : (await db()).get('texts', key)
+}
+
+/** Takes a manuscript in. It is stored with the book that points to it. A number that another one has is never used again, so the answer says which it got. */
+export async function putText(bookId: string, edition: number, text: BookText): Promise<{ book: Book; edition: number }> {
+  const n = await editionFor(bookId, edition, text)
+  const book = indexBook(text)
+  books.set(textKey(bookId, n), book)
+  waiting.texts.set(textKey(bookId, n), text)
   useTexts.setState((s) => ({ n: s.n + 1 }))
-  return b
+  return { book, edition: n }
 }
 
 const pictures = new Map<string, Promise<ImageBitmap | null>>()
@@ -250,11 +395,28 @@ export async function coverBlob(key: string): Promise<Blob | undefined> {
   }
 }
 
-export async function putCover(key: string, blob: Blob): Promise<void> {
+export const sameBytes = async (a: Blob, b: Blob): Promise<boolean> => {
+  if (a === b) return true
+  if (a.size !== b.size) return false
+  const [x, y] = [new Uint8Array(await a.arrayBuffer()), new Uint8Array(await b.arrayBuffer())]
+  return x.every((v, n) => v === y[n])
+}
+
+function remember(key: string, blob: Blob): void {
+  const old = get().coverUrls[key]
   blobs.set(key, blob)
   pictures.delete(key)
   set((s) => ({ coverUrls: { ...s.coverUrls, [key]: URL.createObjectURL(blob) } }))
-  await storeCover(key, blob)
+  if (old) URL.revokeObjectURL(old)
+}
+
+/** Takes a cover in. It is stored with the book that points to it, and never over another one: the answer is the key it got. */
+export async function putCover(key: string, blob: Blob): Promise<string> {
+  const there = await coverBlob(key)
+  const at = there && !(await sameBytes(there, blob)) ? `cover-${newId()}` : key
+  remember(at, blob)
+  waiting.covers.set(at, blob)
+  return at
 }
 
 export async function loadCoverUrls(): Promise<void> {
@@ -273,13 +435,15 @@ const holdTab = () => void navigator.locks?.request(TAB, { mode: 'shared' }, () 
 /** Runs only while no other tab is open. Another tab may still undo a delete, and needs the files for it. */
 const whenAlone = async (run: () => Promise<void>): Promise<void> => { await navigator.locks?.request(TAB, { ifAvailable: true }, (lock) => (lock ? run() : undefined)) }
 
-/** Removes manuscripts and covers no record points to any more. Run at start, when nothing can be undone. */
-async function sweep(doc: Doc): Promise<void> {
-  const d = await db()
-  const texts = new Set(Object.values(doc.books).map((b) => textKey(b.id, b.edition)))
-  for (const k of await d.getAllKeys('texts')) if (!texts.has(k)) await d.delete('texts', k)
-  const covers = new Set(Object.values(doc.books).map((b) => b.cover))
-  for (const k of await d.getAllKeys('covers')) if (!covers.has(k)) await d.delete('covers', k)
+/** Removes manuscripts and covers no record points to any more. Run at start, when nothing can be undone. The books are read in the same transaction, so a file another tab adds right now is never taken for an old one. */
+async function sweep(): Promise<void> {
+  const tx = (await db()).transaction(['books', 'texts', 'covers'], 'readwrite')
+  const all = await tx.objectStore('books').getAll()
+  const texts = new Set(all.map((b) => textKey(b.id, b.edition)))
+  const covers = new Set(all.map((b) => b.cover))
+  for (const k of await tx.objectStore('texts').getAllKeys()) if (!texts.has(k)) await tx.objectStore('texts').delete(k)
+  for (const k of await tx.objectStore('covers').getAllKeys()) if (!covers.has(k)) await tx.objectStore('covers').delete(k)
+  await tx.done
 }
 
 /** A manuscript that never fit is gone after a restart. The book says so, and asks for the file again. */
@@ -293,21 +457,17 @@ async function tellLost(): Promise<void> {
 
 // Settings
 
-/** Fields changed here and not stored yet. Only these are written, so a second tab keeps the ones it changed. */
-let mine: Partial<Settings> = {}
-
 export async function saveSettings(change: Partial<Settings>): Promise<void> {
   mine = { ...mine, ...change }
   set({ settings: { ...get().settings, ...change } })
-  await store('settings', async () => {
-    const now = mine
-    const tx = (await db()).transaction('meta', 'readwrite')
-    const all = { ...get().settings, ...((await tx.store.get('settings')) as Partial<Settings> | undefined), ...now }
-    await tx.store.put(all, 'settings')
-    await tx.done
-    if (mine === now) mine = {}
-    set({ settings: { ...all, ...mine } })
-  })
+  await flush()
+}
+
+/** The settings as they were saved last, by this tab or another one. */
+export async function readSettings(): Promise<Settings> {
+  const there = await getMeta<Partial<Settings>>('settings').catch(() => undefined)
+  set((s) => ({ settings: { ...s.settings, ...there, ...mine } }))
+  return get().settings
 }
 
 // Starting
@@ -315,6 +475,13 @@ export async function saveSettings(change: Partial<Settings>): Promise<void> {
 export async function reload(): Promise<void> {
   const doc = await loadDoc()
   const settings = { ...DEFAULTS, ...(await getMeta<Settings>('settings')), ...mine }
+  // Another tab, or an older version of this page, may have put another manuscript under a number this tab has in memory.
+  for (const b of Object.values(doc.books)) {
+    const key = textKey(b.id, b.edition)
+    const have = books.get(key)
+    const there = have && !waiting.texts.has(key) && (await (await db()).get('texts', key))
+    if (there && !sameText(there, have)) { books.set(key, indexBook(there)); useTexts.setState((s) => ({ n: s.n + 1 })) }
+  }
   saved = doc
   set((s) => ({ doc, settings, past: [], future: [], toast: staleToast(s.toast) }))
   await loadCoverUrls()
@@ -324,7 +491,7 @@ export async function start(): Promise<void> {
   try {
     await reload()
     await whenAlone(async () => {
-      await sweep(get().doc)
+      await sweep()
       await tellLost()
     })
   } catch (e) {
@@ -335,7 +502,8 @@ export async function start(): Promise<void> {
   // The video code is large, so it loads after the first screen is up.
   const { checkVideo } = await import('../render/encode.ts')
   set({ video: await checkVideo() })
-  channel?.addEventListener('message', () => {
+  channel?.addEventListener('message', (e) => {
+    if (e.data === 'settings') return void readSettings()
     // Another tab saved. Take its version unless this tab has something of its own waiting.
     if (get().doc === saved) void reload().catch(failed)
   })
@@ -345,8 +513,10 @@ export async function deleteEverything(): Promise<void> {
   clearTimeout(timer)
   await writing
   saved = EMPTY
-  owed.clear()
+  waiting.texts.clear()
+  waiting.covers.clear()
   mine = {}
+  whole = false
   books.clear()
   pictures.clear()
   blobs.clear()

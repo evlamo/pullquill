@@ -12,9 +12,10 @@ import { readEmphasis } from '../text/marks.ts'
 import { openManuscript } from '../text/open.ts'
 import { readQuotes } from '../text/quotes.ts'
 import { showLine } from '../text/shown.ts'
-import type { Opened } from '../text/types.ts'
+import { OpenError, type Opened } from '../text/types.ts'
+import { Moved, Taken } from './db.ts'
 import { booksOf, DEFAULT_LOOK, draftId, isEnough, isLost, linesShown, MAX_SERIES, newId, seedOf, type BookRec, type Doc, type Line, type Piece, type PieceKind, type Series } from './model.ts'
-import { bookOf, commit, coverBlob, flush, loadText, note, putCover, putText, toast, useStore } from './store.ts'
+import { bookOf, commit, commitWhole, coverBlob, flush, loadText, nextEdition, note, plainText, putCover, putText, reload, textKey, toast, useStore, whyNot } from './store.ts'
 
 /** Everything a screen can do to the document, in the author's terms. */
 
@@ -30,20 +31,19 @@ export const readFile = async (f: File): Promise<Opened> => {
 
 export async function addBook(o: Opened, seriesId?: string): Promise<string> {
   const id = newId()
-  const text = await putText(id, 1, o.text)
+  const { book: text, edition } = await putText(id, 1, o.text)
   let cover: string | undefined
   let colors: string[] | undefined
   if (o.cover) {
     try {
       const c = await cleanCover(new Blob([o.cover.bytes as Uint8Array<ArrayBuffer>], { type: o.cover.type }))
-      cover = `cover-${newId()}`
       colors = c.colors
-      await putCover(cover, c.blob)
+      cover = await putCover(`cover-${newId()}`, c.blob)
     } catch {
       cover = undefined
     }
   }
-  insertBook(blank(id, { title: o.title ?? '', pen: o.author ?? get().settings.pen, scope: guessScope(text), words: text.words, hasText: true, cover, coverColors: colors, accent: colors?.[0] ?? null }), seriesId)
+  insertBook(blank(id, { title: o.title ?? '', pen: o.author ?? get().settings.pen, scope: guessScope(text), words: text.words, edition, hasText: true, cover, coverColors: colors, accent: colors?.[0] ?? null }), seriesId)
   void navigator.storage?.persist?.().catch(() => undefined)
   // A new book is saved before it is shown, however fast the tab is closed.
   await flush()
@@ -78,8 +78,12 @@ function insertBook(rec: BookRec, seriesId?: string): void {
 export async function addSample(): Promise<string> {
   if (get().doc.books[SAMPLE_JANE]) return SAMPLE_JANE
   const s = makeSample()
-  for (const [id, text] of Object.entries(s.texts)) await putText(id, 1, text)
-  for (const c of s.covers) await putCover(c.key, await drawSampleCover(c.which))
+  // Files of a sample that was deleted before may still be stored, so each book points to what it really got.
+  for (const [id, text] of Object.entries(s.texts)) s.doc.books[id] = { ...s.doc.books[id]!, edition: (await putText(id, 1, text)).edition }
+  for (const c of s.covers) {
+    const key = await putCover(c.key, await drawSampleCover(c.which))
+    for (const b of Object.values(s.doc.books)) if (b.cover === c.key && key !== c.key) s.doc.books[b.id] = { ...b, cover: key }
+  }
   note((d) => (d.books[SAMPLE_JANE] ? d : {
     series: { ...d.series, ...s.doc.series }, books: { ...d.books, ...s.doc.books }, lines: { ...d.lines, ...s.doc.lines }, pieces: { ...d.pieces, ...s.doc.pieces },
     shelf: [...d.shelf.filter((x) => x !== SAMPLE_SERIES), SAMPLE_SERIES],
@@ -114,33 +118,48 @@ export function dropBook(d: Doc, id: string): Doc {
   return { ...d, series, books, lines, pieces, shelf: bookIds.length ? d.shelf : d.shelf.filter((x) => x !== s.id) }
 }
 
-/** Puts a new edition in place. Marks move with their words. Any line whose words changed is listed. */
+/** Puts a new edition in place. Marks move with their words. Any line whose words changed is listed. The one that was here stays if the browser can't store the new one. */
 export async function replaceText(id: string, o: Opened): Promise<Line[]> {
-  const rec = get().doc.books[id]!
-  const old = await loadText(id)
-  const edition = rec.edition + 1
-  const next = await putText(id, edition, o.text)
-  const lost: Line[] = []
-  // An answer the author gave stays. A chapter nobody was asked about may have grown into a book.
-  const scope = rec.scope === 'whole' || (old && guessScope(old) !== rec.scope) ? rec.scope : guessScope(next)
-  commit('Replace the manuscript', (d) => {
-    const lines = { ...d.lines }
-    for (const l of Object.values(d.lines)) {
-      if (l.bookId !== id) continue
-      if (l.source !== 'book') {
-        if (l.near !== undefined) lines[l.id] = { ...l, near: nearIn(l, l.near, old, next) }
-        continue
-      }
-      const at = moveLine(l, old, next)
-      if (at === null) {
-        lines[l.id] = { ...l, start: 0, end: 0, near: nearIn(l, l.near ?? l.start, old, next), was: l.was ?? (old ? showLine({ ...l, capitals: undefined }, old).text : undefined) }
-        lost.push(lines[l.id]!)
-      } else lines[l.id] = { ...l, start: at, end: at + l.words.length, near: undefined, was: undefined }
+  const old = await loadText(id).catch(() => null)
+  const edition = await nextEdition(id)
+  const next = indexBook(o.text)
+  let lost: Line[] = []
+  try {
+    await commitWhole('Replace the manuscript', (d) => {
+      const rec = d.books[id]!
+      // An answer the author gave stays. A chapter nobody was asked about may have grown into a book.
+      const scope = rec.scope === 'whole' || (old && guessScope(old) !== rec.scope) ? rec.scope : guessScope(next)
+      const moved = moveLines(Object.values(d.lines).filter((l) => l.bookId === id), old, next)
+      lost = moved.lost
+      return { ...d, lines: { ...d.lines, ...moved.lines }, books: { ...d.books, [id]: { ...rec, edition, hasText: true, words: next.words, scope } } }
+    }, { files: { texts: new Map([[textKey(id, edition), plainText(o.text)]]), covers: new Map() } })
+  } catch (e) {
+    if (e instanceof Moved || e instanceof Taken) {
+      await reload()
+      throw new OpenError('Another tab changed this shelf at the same moment, so the manuscript was not added. Try again.')
     }
-    return { ...d, lines, books: { ...d.books, [id]: { ...d.books[id]!, edition, hasText: true, words: next.words, scope } } }
-  })
+    throw new OpenError(`${whyNot(e)}, so the manuscript was not added.${e instanceof DOMException && e.name === 'QuotaExceededError' ? ' Free some disk space, then try again.' : ''}`)
+  }
   const shown = linesShown(get().doc, id)
   return lost.filter((l) => shown.includes(l))
+}
+
+/** Finds the words of each line in another manuscript of the same book. Lines whose words are not in it are listed, and point nowhere. */
+export function moveLines(from: Line[], old: Book | null, next: Book): { lines: Record<string, Line>; lost: Line[] } {
+  const lines: Record<string, Line> = {}
+  const lost: Line[] = []
+  for (const l of from) {
+    if (l.source !== 'book') {
+      if (l.near !== undefined) lines[l.id] = { ...l, near: nearIn(l, l.near, old, next) }
+      continue
+    }
+    const at = moveLine(l, old, next)
+    if (at === null) {
+      lines[l.id] = { ...l, start: 0, end: 0, near: nearIn(l, l.near ?? l.start, old, next), was: l.was ?? (old ? showLine({ ...l, capitals: undefined }, old).text : undefined) }
+      lost.push(lines[l.id]!)
+    } else lines[l.id] = { ...l, start: at, end: at + l.words.length, near: undefined, was: undefined }
+  }
+  return { lines, lost }
 }
 
 /**
@@ -258,8 +277,7 @@ export async function setCover(bookId: string, file: File): Promise<string | nul
   if (file.size > 20 * 1024 * 1024) return 'This picture is over 20 MB. Save a smaller copy and try again.'
   try {
     const { blob, colors } = await cleanCover(file)
-    const key = `cover-${newId()}`
-    await putCover(key, blob)
+    const key = await putCover(`cover-${newId()}`, blob)
     editBook(bookId, { cover: key, coverColors: colors, accent: colors[0] ?? null }, 'Add a cover')
     return null
   } catch {
