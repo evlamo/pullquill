@@ -52,7 +52,7 @@ for (const two of [false, true]) {
     await page.getByLabel('Choose a backup').waitFor({ state: 'attached' })
     const other = two ? await context.newPage() : undefined
     await other?.goto(`${APP}#/shelf`)
-    await other?.getByText('Another Lamp').waitFor()
+    await other?.getByRole('link', { name: 'Another Lamp' }).waitFor()
     await page.getByLabel('Choose a backup').setInputFiles({ name: 'b.zip', mimeType: 'application/zip', buffer })
     await page.getByRole('button', { name: 'Go back to the backup' }).click()
     const undo = page.locator('.shelf-foot .note').getByRole('button', { name: 'Undo' })
