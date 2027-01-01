@@ -61,6 +61,45 @@ beforeEach(async () => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+test('a missing manuscript stops a set before drawing', async () => {
+  const { id } = await set(ONE)
+  editBook(id, { title: 'Lamp', edition: 99 })
+  drawing.hold = true
+  makeSet(id)
+  await until(() => drawing.started > 0 || job().state !== 'running', 'a decision')
+  if (drawing.started) { cancel(job().id); await go() }
+  expect(drawing.started).toBe(0)
+  expect(JSON.stringify(job())).toMatch(/manuscript of .Lamp/)
+})
+
+test('no saved label when the cover needed by the file is missing', async () => {
+  const { id, posts } = await set(ONE)
+  editBook(id, { title: 'Lamp', cover: 'absent' })
+  const p = posts[0]!
+  editPiece(p, { format: 'carousel' })
+  const { stampOf } = await import('../../src/kit/ready.ts')
+  const src = { doc: doc(), book: bookOf, credit: false, coverUrls: {} }
+  const madeOf = stampOf(doc().pieces[p]!, { ...src, ...{ coverUrls: { absent: 'blob:red' } } })
+  expect(madeOf).toBeTruthy()
+  expect(savedAsIs({ ...doc().pieces[p]!, madeAt: 5, madeOf }, src)).toBe(false)
+})
+
+test('a set stops if each drawing changes before it is packed', async () => {
+  const { id } = await set(ONE)
+  drawing.hold = true
+  makeSet(id)
+  for (let n = 0; n < 8; n++) {
+    await until(() => !!drawing.held.length || job().state !== 'running', 'a decision')
+    if (job().state !== 'running') break
+    editBook(id, { title: `Lamp ${n}` })
+    await go()
+  }
+  const stopped = job().state !== 'running'
+  if (!stopped) cancel(job().id)
+  expect(stopped).toBe(true)
+  expect(files).toHaveLength(0)
+})
+
 describe('a set', () => {
   test('compares each drawing with the words of the book', async () => {
     const { lines, posts } = await set(ONE)

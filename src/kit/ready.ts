@@ -1,4 +1,4 @@
-import { compose, linesIn, MOST_SLIDES, type Source } from '../scene/compose.ts'
+import { compose, coversIn, linesIn, MOST_SLIDES, type Source } from '../scene/compose.ts'
 import { specMs, TOO_LONG_MS } from '../scene/words.ts'
 import type { VideoKind } from '../render/encode.ts'
 import { seedOf, type Doc, type Piece } from '../store/model.ts'
@@ -39,15 +39,19 @@ export function stopOf(piece: Piece, doc: Doc, book: (id: string) => Book | null
  * A short sign for all that is drawn for a post: words, look, cover, names, the lines at the foot. Nothing while a
  * manuscript it is read from is not open, because then nobody knows yet what would be drawn.
  */
-export function stampOf(piece: Piece, { doc, book, credit }: Source): string {
+type Available = Source & { coverUrls?: Record<string, string> }
+export function stampOf(piece: Piece, { doc, book, credit, coverUrls }: Available): string {
   if (!doc.series[doc.books[piece.bookId]?.seriesId ?? '']) return ''
-  if (linesIn(piece, doc).some((l) => doc.books[l.bookId]?.hasText && !book(l.bookId))) return ''
-  const drawn = JSON.stringify(compose(piece, { doc, book, credit }))
+  if (piece.lineIds.some((id) => !doc.lines[id])) return ''
+  if (linesIn(piece, doc).some((l) => l.source === 'book' && (!book(l.bookId) || standing(l, book(l.bookId), () => 0).kind !== 'exact'))) return ''
+  const scene = compose(piece, { doc, book, credit })
+  if (coversIn(scene).some((key) => !coverUrls?.[key])) return ''
+  const drawn = JSON.stringify(scene)
   return `${drawn.length.toString(36)}-${seedOf(drawn).toString(36)}-${seedOf([...drawn].reverse().join('')).toString(36)}`
 }
 
 /** Its file was handed over, and a file made now would be the same. Versions up to 1.1.1 did not note what they drew, so for those posts nothing is claimed. */
-export const savedAsIs = (piece: Piece, src: Source): boolean => !!piece.madeAt && !!piece.madeOf && piece.madeOf === stampOf(piece, src)
+export const savedAsIs = (piece: Piece, src: Available): boolean => !!piece.madeAt && !!piece.madeOf && piece.madeOf === stampOf(piece, src)
 
 /** Sorts a list into groups that share a key, in the order they first come. */
 export function groups<T>(list: T[], key: (x: T) => string): T[][] {

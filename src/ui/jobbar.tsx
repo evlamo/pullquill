@@ -97,7 +97,7 @@ function Finished({ job }: { job: Job }) {
       {open && out && (
         <div className="job-more">
           {!phone && device !== 'phone' && <Phone />}
-          {!doc.books[job.bookId]?.sample && <p className="soft">Your marks are saved in this browser only. <button type="button" className="link" onClick={once(() => void saveBackup())}>Make a backup</button> to be safe.</p>}
+          {!doc.books[job.bookId]?.sample && <p className="soft">Your marks stay in this browser. <button type="button" className="link" onClick={once(() => void saveBackup())}>Make a backup</button> to be safe.</p>}
         </div>
       )}
     </div>

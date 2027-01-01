@@ -4,7 +4,7 @@ import type { Made } from '../render/make.ts'
 import type { Picture } from '../looks/kit.ts'
 import { bookOf, coverPicture, loadText, useStore } from '../store/store.ts'
 import { markMade } from '../store/actions.ts'
-import type { Doc, Line, Piece } from '../store/model.ts'
+import { titleOf, type Doc, type Line, type Piece } from '../store/model.ts'
 import { showLine } from '../text/shown.ts'
 import { compose, coversIn, linesIn } from '../scene/compose.ts'
 import { inMarks, kindName, pieceLabel } from './caption.ts'
@@ -27,7 +27,10 @@ export interface Job {
   says?: string
   /** When it was asked for. */
   at: number
+  redraws?: number
 }
+
+class MissingFile extends Error {}
 
 /** A second press this soon after the first is the same press. */
 const SAME_PRESS_MS = 1000
@@ -75,7 +78,7 @@ function asItem(piece: Piece): Item {
   return { piece, label: piece.kind === 'line' ? inMarks(label) : `${kindName(piece)}: ${label}`, state: says ? 'left' : 'waiting', part: 0, says }
 }
 
-const signOf = (piece: Piece, s = useStore.getState()): string => stampOf(piece, { doc: s.doc, book: bookOf, credit: s.settings.credit })
+const signOf = (piece: Piece, s = useStore.getState()): string => stampOf(piece, { doc: s.doc, book: bookOf, credit: s.settings.credit, coverUrls: s.coverUrls })
 
 /** The set as it is on the screen now. A file is kept only while its post still shows the same. */
 function asOnScreen(job: Job): Item[] {
@@ -140,6 +143,7 @@ async function makeItem(id: number, n: number, given: Piece): Promise<void> {
     patchItem(id, n, { state: 'done', part: 1, files, piece, of })
   } catch (e) {
     if (signal.aborted) return
+    if (e instanceof MissingFile) return cancel(id, e.message)
     patchItem(id, n, { state: 'failed', says: e instanceof Error && e.message ? e.message : 'Something went wrong while making this one.' })
   }
 }
@@ -151,7 +155,9 @@ export async function makeFiles(given: Piece, progress: (part: number) => void, 
   const piece = s.doc.pieces[given.id] ?? given
   if (!s.doc.books[piece.bookId]) throw new Error(BOOK_GONE)
   if (piece.lineIds.some((id) => !s.doc.lines[id])) throw new Error('A line of this post was removed, so it was not made.')
-  for (const b of new Set([piece.bookId, ...linesIn(piece, s.doc).map((l) => l.bookId)])) await loadText(b)
+  for (const id of new Set(linesIn(piece, s.doc).filter((l) => l.source === 'book').map((l) => l.bookId))) {
+    if (!await loadText(id).catch(() => null)) throw new MissingFile(`The manuscript of “${titleOf(s.doc.books[id]!)}” can’t be read. Open the book and add the file again.`)
+  }
   const stop = stopOf(piece, s.doc, bookOf, s.video)
   if (stop) throw new Error(stop.says)
   const { makePiece } = await import('../render/make.ts')
@@ -160,9 +166,14 @@ export async function makeFiles(given: Piece, progress: (part: number) => void, 
   const of = signOf(piece, s)
   const covers: Record<string, Picture> = {}
   for (const key of coversIn(scene)) {
-    const pic = await coverPicture(key)
-    if (pic) covers[key] = pic
+    const pic = await coverPicture(key).catch(() => null)
+    if (!pic) {
+      const b = Object.values(s.doc.books).find((b) => b.cover === key)!
+      throw new MissingFile(`The cover of “${titleOf(b)}” can’t be read. Add it again in Details.`)
+    }
+    covers[key] = pic
   }
+  if (!of) throw new MissingFile(`Check the text and cover of “${titleOf(s.doc.books[piece.bookId]!)}”, then try again.`)
   const files = await makePiece(scene, { covers, expect: expected(piece, s.doc), video: s.video === 'checking' ? 'none' : s.video, progress, signal })
   return { files, piece, of }
 }
@@ -190,8 +201,12 @@ async function finish(asked: Job): Promise<void> {
     // The author can go on working while the files are made. What was changed meanwhile is made again before it is packed.
     job = { ...job, items: asOnScreen(job) }
     if (!job.items.length) return cancel(job.id, ALL_REMOVED)
+    const redraws = job.redraws ?? 0
+    if (job.items.some((it) => it.state === 'waiting')) {
+      if (redraws >= 3) return cancel(job.id, `The set for “${titleOf(doc.books[job.bookId]!)}” keeps changing. Finish your edits, then download it again.`)
+      return patch(job.id, () => ({ items: job.items, redraws: redraws + 1 }))
+    }
     patch(job.id, () => ({ items: job.items }))
-    if (job.items.some((it) => it.state === 'waiting')) return
   }
   const good = job.items.filter((it) => it.files)
   if (!good.length) return patch(job.id, () => ({ state: 'done' }))

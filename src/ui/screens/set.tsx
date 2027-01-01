@@ -36,7 +36,8 @@ export function SetScreen({ w }: { w: Work }) {
   const pieces = useMemo(() => rec.pieceIds.map((id) => doc.pieces[id]).filter((p): p is Piece => !!p), [rec.pieceIds, doc.pieces])
   // The manuscript arriving changes what bookOf returns.
   const stops = useMemo(() => pieces.map((p) => stopOf(p, doc, bookOf, video)), [pieces, doc, video, texts])
-  const saved = useMemo(() => pieces.map((p) => savedAsIs(p, { doc, book: bookOf, credit })), [pieces, doc, credit, texts])
+  const coverUrls = useStore((s) => s.coverUrls)
+  const saved = useMemo(() => pieces.map((p) => savedAsIs(p, { doc, book: bookOf, credit, coverUrls })), [pieces, doc, credit, texts, coverUrls])
   const some = stops.filter((s) => !s).length
   const at = Math.max(0, pieces.findIndex((p) => p.id === picked))
   const piece = pieces[at]
