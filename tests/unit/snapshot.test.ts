@@ -264,16 +264,18 @@ test('a bad picture in the finished ZIP is named on the page and inside it', asy
   expect(strFromU8(f['READ-ME.txt']!)).toContain(missing[0])
 })
 
-test.each(['marks', 'posts', 'old texts'])('swapped %s never move the words under another title', async (way) => {
+test.each(['marks', 'posts', 'old texts', 'old marks'])('swapped %s never move the words under another title', async (way) => {
   const a = await add('Lake'), b = await add('Brook')
   const f = await unzip(await makeBackup()), j = main(f)
-  if (way === 'old texts') {
+  if (way.startsWith('old')) {
     Reflect.deleteProperty(j, 'checks')
     Reflect.deleteProperty(j, 'owners')
+  }
+  if (way === 'old texts') {
     const x = `texts/${a.id}.json`, y = `texts/${b.id}.json`
     ;[f[x], f[y]] = [f[y]!, f[x]!]
   } else for (const [x, y] of [[a, b], [b, a]] as const) {
-    if (way === 'marks') j.doc.lines[x.line]!.bookId = y.id
+    if (way.endsWith('marks')) j.doc.lines[x.line]!.bookId = y.id
     else j.doc.pieces[x.post]!.bookId = y.id
   }
   f['backup.json'] = strToU8(JSON.stringify(j))
@@ -285,5 +287,53 @@ test.each(['marks', 'posts', 'old texts'])('swapped %s never move the words unde
     expect(doc().books[x.id]?.hasText).toBe(way !== 'old texts')
     expect(doc().lines[x.line]?.bookId ?? x.id).toBe(x.id)
     expect(doc().pieces[x.post]?.bookId ?? x.id).toBe(x.id)
+  }
+})
+
+test('the last line goes, not the hand-written caption', async () => {
+  const a = await add('Brook')
+  const f = await unzip(await makeBackup()), j = main(f)
+  Object.assign(j.doc.pieces[a.post]!, { kind: 'seriesLines', lineIds: ['gone'], caption: 'A hundred boats.' })
+  f['backup.json'] = strToU8(JSON.stringify(j))
+  await deleteEverything()
+  const result = await restoreBackup(repack(f))
+  expect(result.ok && result.notes?.join()).toContain('kept in Lines')
+  expect(doc().books[a.id]?.pieceIds).toEqual([])
+  expect(Object.values(doc().lines)).toContainEqual(expect.objectContaining({ source: 'own', words: 'A hundred boats.', bookId: a.id }))
+  const again = await makeBackup()
+  await deleteEverything()
+  expect(await restoreBackup(again)).toEqual({ ok: true, books: 1 })
+  expect(Object.values(doc().lines).filter((l) => l.words === 'A hundred boats.')).toHaveLength(1)
+})
+
+test('one bad caption costs one post, named once, even in the writer’s check', async () => {
+  const a = await add('Brook')
+  await (await db()).put('pieces', { ...doc().pieces[a.post]!, caption: 7 as unknown as string }, a.post)
+  const missing: string[] = []
+  const zip = await makeBackup((x) => missing.push(x))
+  expect(missing).toEqual(['a post in “Brook”'])
+  expect(strFromU8((await unzip(zip))['READ-ME.txt']!)).toContain('a post in “Brook”')
+  await deleteEverything()
+  const result = await restoreBackup(zip)
+  expect(result.ok && result.notes?.join()).toContain('1 thing in this backup')
+  expect(doc().books[a.id]?.pieceIds).toEqual([])
+  expect(doc().lines[a.line]?.bookId).toBe(a.id)
+})
+
+test('a pair of swapped cover files costs neither book', async () => {
+  const a = await add('Lake'), b = await add('Brook')
+  for (const [i, book] of [a, b].entries()) {
+    await putCover(book.id, new Blob([new Uint8Array([255, 216, i])]))
+    editBook(book.id, { cover: book.id })
+  }
+  const f = await unzip(await makeBackup())
+  const x = `covers/${a.id}`, y = `covers/${b.id}`
+  ;[f[x], f[y]] = [f[y]!, f[x]!]
+  await deleteEverything()
+  const result = await restoreBackup(repack(f))
+  expect(result.ok && result.books).toBe(2)
+  for (const book of [a, b]) {
+    expect(result.ok && result.notes?.join()).toContain(doc().books[book.id]!.title)
+    expect(doc().books[book.id]!.cover).toBeUndefined()
   }
 })

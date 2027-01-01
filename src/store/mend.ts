@@ -35,9 +35,11 @@ export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookT
       issues.push(`“${brief(l.words)}” in ${title(b)} (kept as marked)`)
     }
   }
+  const conflicts = new Set<string>()
   for (const b of Object.values(books)) {
     const pieceIds = [...new Set(b.pieceIds)].filter((id) => {
       if (pieces[id]?.bookId === b.id) return true
+      if (pieces[id]) conflicts.add(id)
       issues.push(`a post in ${title(b)} (left out)`)
       return false
     })
@@ -45,8 +47,8 @@ export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookT
   }
   for (const p of Object.values(pieces)) {
     const b = books[p.bookId]
-    if (!b) {
-      issues.push(`a post without a book (left out)`)
+    if (!b || (conflicts.has(p.id) && !b.pieceIds.includes(p.id) && !p.lineIds.some((id) => lines[id]?.bookId === b.id))) {
+      if (!b) issues.push('a post without a book (left out)')
       delete pieces[p.id]
       continue
     }
@@ -61,7 +63,7 @@ export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookT
       delete pieces[p.id]
       if (listed) books[b.id] = { ...b, pieceIds: b.pieceIds.filter((id) => id !== p.id) }
       // A post cannot stand without its quotation. Its author may still need the caption.
-      const saved = [p.caption, p.hook, ...p.tropes ?? []].filter((s): s is string => !!s)
+      const saved = [p.caption, p.hook, ...(p.tropes ?? [])].filter((s): s is string => !!s)
       for (const [i, words] of saved.entries()) {
         const base = `saved-${i}-${p.id}`.slice(0, 65)
         let id = base, n = 0
@@ -84,19 +86,32 @@ export function tidyDoc(d: Doc, issues: string[] = [], texts?: Map<string, BookT
 }
 
 /** Old files have no edition check. Look for positive evidence of another book, not just a stale mark. */
-export function crossedTexts(doc: Doc, texts: Map<string, BookText>): Set<string> {
+export function checkLegacy(doc: Doc, texts: Map<string, BookText>, issues: string[]): void {
   const pages = new Map([...texts].map(([id, t]) => [id, t.paras.map((p) => p.t).join('\n')]))
-  const marks = Object.values(doc.lines).filter((l) => l.source === 'book' && !l.was && l.end > l.start)
   const fits = (l: Line, text: string) => text.slice(l.start, l.end) === l.words
-  const crossed = new Set<string>()
+  // A post and the manuscript agree on a different owner for the mark. Do not
+  // mistake two switched mark ids for two switched manuscripts.
+  for (const p of Object.values(doc.pieces)) {
+    if (p.kind === 'seriesLines') continue
+    const book = doc.books[p.bookId]
+    if (!book || !book.pieceIds.includes(p.id)) continue
+    for (const id of p.lineIds) {
+      const l = doc.lines[id]
+      if (!l || l.source !== 'book' || l.bookId === p.bookId) continue
+      if (fits(l, pages.get(p.bookId) ?? '') && !fits(l, pages.get(l.bookId) ?? '')) {
+        issues.push(`a mark in ${title(book)} (left out)`)
+        delete doc.lines[id]
+      }
+    }
+  }
+  const marks = Object.values(doc.lines).filter((l) => l.source === 'book' && !l.was && l.end > l.start)
   for (const [id, text] of pages) {
     const own = marks.filter((l) => l.bookId === id)
     if (!own.length || own.some((l) => fits(l, text))) continue
     for (const [other, page] of pages) {
       if (id === other) continue
       const foreign = marks.some((l) => l.bookId === other && fits(l, text))
-      if (foreign && (text === page || own.some((l) => fits(l, page)))) crossed.add(id)
+      if (foreign && (text === page || own.some((l) => fits(l, page)))) texts.delete(id)
     }
   }
-  return crossed
 }

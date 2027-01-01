@@ -62,16 +62,19 @@ export async function makeBackup(missing: (what: string) => void = () => {}): Pr
   const file = pack()
   const back = await readBackup(file)
   const before = not.length
-  if (back.issues.some((s) => s.includes('settings'))) not.push('the settings')
+  if (!same({ ...settings, id: 0 }, { ...back.settings, id: 0 })) not.push('the settings')
+  for (const s of Object.values(doc.series)) {
+    if (s.bookIds.length && !Object.hasOwn(back.doc.series, s.id)) not.push(`the series “${s.name}”`)
+  }
   for (const b of Object.values(doc.books)) {
-    if (!back.doc.books[b.id]) not.push(`the book ${title(b)}`)
+    if (!Object.hasOwn(back.doc.books, b.id)) not.push(`the book ${title(b)}`)
     if (texts.includes(b.id) && !back.texts.has(b.id)) not.push(`the manuscript of ${title(b)}`)
     if (b.cover && covers.includes(b.cover) && !back.covers.has(b.cover)) not.push(`the cover of ${title(b)}`)
   }
   for (const [what, table] of [['mark', 'lines'], ['post', 'pieces']] as const) {
     for (const row of Object.values(doc[table])) {
       const b = doc.books[row.bookId]
-      if (!back.doc[table][row.id]) not.push(`a ${what}${b ? ` in ${title(b)}` : ''}`)
+      if (!Object.hasOwn(back.doc[table], row.id)) not.push(`a ${what}${b ? ` in ${title(b)}` : ''}`)
     }
   }
   not.forEach(missing)

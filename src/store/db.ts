@@ -188,7 +188,7 @@ async function settingsOf(tx: ShelfTransaction, change?: Partial<Settings>): Pro
 }
 
 /** Read all the records together, both for a backup and for the last check before replacing them. */
-async function records(tx: ShelfTransaction, opening?: string[]): Promise<Shelf> {
+async function records(tx: ShelfTransaction, opening?: string[], forBackup = false): Promise<Shelf> {
   const table = async <T>(name: Table) => {
     const all = (await tx.objectStore(name).getAll()) as unknown as (T & { id: string })[]
     return Object.fromEntries(all.map((r) => [r.id, r])) as Record<string, T>
@@ -196,14 +196,18 @@ async function records(tx: ShelfTransaction, opening?: string[]): Promise<Shelf>
   const meta = async (key: string) => tx.objectStore('meta').get(key)
   const [series, books, lines, pieces, shelf, settings] = await Promise.all([table<Series>('series'), table<BookRec>('books'), table<Line>('lines'), table<Piece>('pieces'), meta('shelf'), settingsOf(tx)])
   const raw = { series, books, lines, pieces, shelf: (shelf as string[] | undefined) ?? EMPTY.shelf }
+  // Let the ZIP reader check even a record the open shelf cannot display.
+  if (forBackup) return { doc: raw, settings }
   // On opening, check only books with active marks. Save the repairs in this same transaction.
   const texts = new Map<string, BookText>()
   if (opening) {
     const marked = new Set(Object.values(lines).filter((l) => l.source === 'book' && l.end > l.start && !l.was).map((l) => l.bookId))
     await Promise.all([...marked].map(async (id) => {
       const b = books[id]
-      const t = b?.hasText && await tx.objectStore('texts').get(`${id}:${b.edition}`)
-      if (t) texts.set(id, t)
+      try {
+        const t = b?.hasText && await tx.objectStore('texts').get(`${id}:${b.edition}`)
+        if (t) texts.set(id, t)
+      } catch { /* Leave the mark alone until the manuscript can be read. */ }
     }))
   }
   const doc = tidyDoc(raw, opening, texts)
@@ -212,7 +216,7 @@ async function records(tx: ShelfTransaction, opening?: string[]): Promise<Shelf>
       const store = tx.objectStore(table)
       if (value) await store.put!(value as never, id)
       // Keep unattached writing in storage. Only remove a spent post after saving its words.
-      else if (table === 'pieces' && books[pieces[id]!.bookId]) await store.delete!(id)
+      else if (table === 'pieces' && books[pieces[id]!.bookId]?.pieceIds.includes(id)) await store.delete!(id)
     }
     if (JSON.stringify(doc.shelf) !== JSON.stringify(raw.shelf)) await tx.objectStore('meta').put!(doc.shelf, 'shelf')
   }
@@ -230,7 +234,7 @@ export function sameShelf(a: Shelf, b: Shelf): boolean {
 export async function snapshot(withFiles = false, finishUndo = false, opening?: string[]): Promise<Shelf & Files> {
   const tx = (await db()).transaction(ALL, finishUndo ? 'readwrite' : 'readonly')
   tx.done.catch(() => undefined)
-  const shelf = await records(tx, opening)
+  const shelf = await records(tx, opening, withFiles)
   const files: Files = { texts: new Map(), covers: new Map() }
   if (withFiles) await Promise.all(Object.values(shelf.doc.books).map(async (b) => {
     const key = `${b.id}:${b.edition}`

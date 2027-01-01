@@ -2,7 +2,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { LOOKS } from '../looks/index.ts'
 import { crc32, sumsOf } from '../text/crc.ts'
 import type { BookText } from '../text/types.ts'
-import { brief, crossedTexts, tidyDoc, title } from './mend.ts'
+import { brief, checkLegacy, tidyDoc, title } from './mend.ts'
 import { SCHEMA, type BookRec, type Doc, type Line, type Piece, type Series, type Settings } from './model.ts'
 
 /** Check each record separately. A bad field must not cost the author another book. */
@@ -45,44 +45,7 @@ export async function readBackup(file: Blob): Promise<Backup> {
   if (!Array.isArray(d.shelf)) wrong('the order of the shelf is missing')
   const issues: string[] = []
   const owners = isObj(raw.owners) ? raw.owners : {}
-  const booksForLabels = new Map<string, BookRec>()
-  const table = <T,>(v: unknown, what: string, spec: Spec, nested?: [string, Spec]): Record<string, T> => {
-    const out: Record<string, T> = {}
-    if (!isObj(v)) { issues.push(`the list of ${what === 'series' ? what : `${what}s`} (left out)`); return out }
-    for (const [id, o] of Object.entries(v)) {
-      const row = isObj(o) ? o : {}
-      const owner = owners[`${what}:${id}`]
-      const key = owner ?? row.bookId
-      const b = str(key) && booksForLabels.get(key)
-      const original = owners[`title:${id}`]
-      const label = b ? ` in ${title(b)}` : str(original) ? ` “${brief(original)}”` : str(row.title) ? ` “${brief(row.title)}”` : ''
-      try {
-        if (!isId(id) || !isObj(o) || (row.id !== undefined && id !== row.id) || (owner !== undefined && owner !== row.bookId)) throw new Bad(what)
-        if (what === 'book' && original !== undefined && original !== row.title) throw new Bad('the title')
-        const rec = read(row, spec)
-        if (nested && rec[nested[0]]) rec[nested[0]] = read(rec[nested[0]] as Any, nested[1])
-        out[id] = { id, ...rec } as T
-      } catch (e) {
-        if (!(e instanceof Bad)) throw e
-        issues.push(`a ${what}${label} (left out${e.message === what ? '' : `: ${e.message}`})`)
-      }
-    }
-    return out
-  }
-  const books = table<BookRec>(d.books, 'book', BOOK)
-  for (const b of Object.values(books)) booksForLabels.set(b.id, b)
-  const series = table<Series>(d.series, 'series', SERIES, ['settings', LOOK])
-  const lines = table<Line>(d.lines, 'mark', LINE)
-  const pieces = table<Piece>(d.pieces, 'post', PIECE, ['mix', MIX])
-  // A missing row has no fields to check. The index still tells us whose work it was.
-  for (const [key, owner] of Object.entries(owners)) {
-    const [kind, id] = key.split(':')
-    if (!id || !isId(id) || !str(owner)) continue
-    if (kind === 'title' && isObj(d.books) && !Object.hasOwn(d.books, id)) issues.push(`the book “${brief(owner)}” (left out)`)
-    const b = books[owner]
-    if (kind === 'mark' && b && isObj(d.lines) && !Object.hasOwn(d.lines, id)) issues.push(`a mark in ${title(b)} (left out)`)
-  }
-  const shelf = (d.shelf as unknown[]).filter(isId)
+  const records = readShelf(d, owners, issues)
   const settings: Partial<Settings> = {}
   if (raw.settings !== undefined) {
     try {
@@ -92,7 +55,7 @@ export async function readBackup(file: Blob): Promise<Backup> {
   }
   const texts = new Map<string, BookText>(), covers = new Map<string, Blob>(), missingCovers = new Set<string>()
   const checks = isObj(raw.checks) ? raw.checks : {}
-  for (const b of Object.values(books)) {
+  for (const b of Object.values(records.books)) {
     const bytes = files.get(`texts/${b.id}.json`)
     if (b.hasText && bytes && (raw.checks === undefined || checks[b.id] === textCheck(b, bytes))) {
       const t = readText(bytes)
@@ -103,9 +66,7 @@ export async function readBackup(file: Blob): Promise<Backup> {
     if (image === undefined) missingCovers.add(b.cover)
     const check = owners[`cover:${b.id}`]
     if (str(check) && !check.startsWith(`${b.cover}:`)) {
-      issues.push(`the cover of ${title(b)} (left out)`)
-      delete b.cover
-      delete b.coverColors
+      b.cover = check.split(':')[0] || b.cover
       continue
     }
     if (image && str(check)) {
@@ -115,14 +76,59 @@ export async function readBackup(file: Blob): Promise<Backup> {
     const c = await readCover(image)
     if (c) covers.set(b.cover, c)
   }
-  const rawDoc = { series, books, lines, pieces, shelf }
-  if (raw.checks === undefined) for (const id of crossedTexts(rawDoc, texts)) texts.delete(id)
-  const doc = tidyDoc(rawDoc, issues, texts)
+  if (raw.checks === undefined) checkLegacy(records, texts, issues)
+  const doc = tidyDoc(records, issues, texts)
   for (const s of Object.values(doc.series)) if (!s.bookIds.length) delete doc.series[s.id]
   doc.shelf = doc.shelf.filter((id) => doc.series[id])
   const listed = Array.isArray(raw.texts) ? raw.texts.filter(isId) : null
   const made = str(raw.made) && Number.isFinite(Date.parse(raw.made)) ? new Date(raw.made).toLocaleDateString() : undefined
   return { doc, issues, settings, texts, covers, missingCovers, made, listed }
+}
+
+function readShelf(d: Any, owners: Any, issues: string[]): Doc {
+  const rejected = new Set<string>()
+  const labels = new Map<string, BookRec>()
+  const table = <T,>(v: unknown, what: string, spec: Spec, nested?: [string, Spec]): Record<string, T> => {
+    const out: Record<string, T> = {}
+    if (!isObj(v)) { issues.push(`the list of ${what === 'series' ? what : `${what}s`} (left out)`); return out }
+    for (const [id, o] of Object.entries(v)) {
+      const row = isObj(o) ? o : {}
+      const owner = owners[`${what}:${id}`]
+      const key = owner ?? row.bookId
+      const b = str(key) && labels.get(key)
+      const original = owners[`title:${id}`]
+      const label = b ? ` in ${title(b)}` : str(original) ? ` “${brief(original)}”` : str(row.title) ? ` “${brief(row.title)}”` : ''
+      try {
+        if (!isId(id) || !isObj(o) || (row.id !== undefined && id !== row.id) || (owner !== undefined && owner !== row.bookId)) throw new Bad(what)
+        if (what === 'book' && original !== undefined && original !== row.title) throw new Bad('the title')
+        const rec = read(row, spec)
+        if (nested && rec[nested[0]]) rec[nested[0]] = read(rec[nested[0]] as Any, nested[1])
+        out[id] = { id, ...rec } as T
+      } catch (e) {
+        if (!(e instanceof Bad)) throw e
+        if (what === 'post') rejected.add(id)
+        issues.push(`a ${what}${label} (left out${e.message === what ? '' : `: ${e.message}`})`)
+      }
+    }
+    return out
+  }
+  const books = table<BookRec>(d.books, 'book', BOOK)
+  for (const b of Object.values(books)) labels.set(b.id, b)
+  const series = table<Series>(d.series, 'series', SERIES, ['settings', LOOK])
+  const lines = table<Line>(d.lines, 'mark', LINE)
+  const pieces = table<Piece>(d.pieces, 'post', PIECE, ['mix', MIX])
+  // Do not count a rejected post twice, once for the row and once for its place.
+  if (rejected.size) for (const b of Object.values(books)) b.pieceIds = b.pieceIds.filter((id) => !rejected.has(id))
+  // A missing row has no fields to check. The index still tells us whose work it was.
+  for (const [key, owner] of Object.entries(owners)) {
+    const [kind, id] = key.split(':')
+    if (!id || !isId(id) || !str(owner)) continue
+    if (kind === 'title' && isObj(d.books) && !Object.hasOwn(d.books, id)) issues.push(`the book “${brief(owner)}” (left out)`)
+    const b = labels.get(owner)
+    if (kind === 'mark' && b && isObj(d.lines) && !Object.hasOwn(d.lines, id)) issues.push(`a mark in ${title(b)} (left out)`)
+  }
+  const shelf = (d.shelf as unknown[]).filter(isId)
+  return { series, books, lines, pieces, shelf }
 }
 
 /** Unlike the ZIP checksum, this stays with the book when entries are repacked. */
