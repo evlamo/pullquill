@@ -1,4 +1,4 @@
-import { compose, linesIn, MOST_SLIDES } from '../scene/compose.ts'
+import { compose, linesIn, MOST_SLIDES, type Source } from '../scene/compose.ts'
 import { specMs, TOO_LONG_MS } from '../scene/words.ts'
 import type { VideoKind } from '../render/encode.ts'
 import { seedOf, type Doc, type Piece } from '../store/model.ts'
@@ -35,23 +35,19 @@ export function stopOf(piece: Piece, doc: Doc, book: (id: string) => Book | null
   return ms > TOO_LONG_MS ? { tag: 'Over a minute', one: 'runs over a minute', some: 'run over a minute', says: `This would run ${Math.round(ms / 1000)} seconds, and apps like 60 or less. Make a carousel from it, or choose a shorter line.` } : null
 }
 
-/** A short sign for all a post shows. It is read from the marks alone, so it is the same whether or not a manuscript is open. */
-export function stampOf(piece: Piece, doc: Doc): string {
-  const shows = JSON.stringify([compose(piece, { doc, book: () => null, credit: false }), linesIn(piece, doc).map((l) => [l.words, l.quotes, l.capitals ?? false])])
-  return `${shows.length.toString(36)}-${seedOf(shows).toString(36)}`
-}
-
 /**
- * Posts saved with version 1.1.1 or before did not note what their file showed. It is noted from how they are now, just before
- * the first change, so a post nobody changes stays saved and one that is changed does not.
+ * A short sign for all that is drawn for a post: words, look, cover, names, the lines at the foot. Nothing while a
+ * manuscript it is read from is not open, because then nobody knows yet what would be drawn.
  */
-export function stamped(doc: Doc): Doc {
-  const old = Object.values(doc.pieces).filter((p) => p.madeAt && p.madeOf === undefined && doc.series[doc.books[p.bookId]?.seriesId ?? ''])
-  return old.length ? { ...doc, pieces: { ...doc.pieces, ...Object.fromEntries(old.map((p) => [p.id, { ...p, madeOf: stampOf(p, doc) }])) } } : doc
+export function stampOf(piece: Piece, { doc, book, credit }: Source): string {
+  if (!doc.series[doc.books[piece.bookId]?.seriesId ?? '']) return ''
+  if (linesIn(piece, doc).some((l) => doc.books[l.bookId]?.hasText && !book(l.bookId))) return ''
+  const drawn = JSON.stringify(compose(piece, { doc, book, credit }))
+  return `${drawn.length.toString(36)}-${seedOf(drawn).toString(36)}-${seedOf([...drawn].reverse().join('')).toString(36)}`
 }
 
-/** Its file was handed over, and the post still shows what is in that file. */
-export const savedAsIs = (piece: Piece, doc: Doc): boolean => !!piece.madeAt && (piece.madeOf === undefined || piece.madeOf === stampOf(piece, doc))
+/** Its file was handed over, and a file made now would be the same. Versions up to 1.1.1 did not note what they drew, so for those posts nothing is claimed. */
+export const savedAsIs = (piece: Piece, src: Source): boolean => !!piece.madeAt && !!piece.madeOf && piece.madeOf === stampOf(piece, src)
 
 /** Sorts a list into groups that share a key, in the order they first come. */
 export function groups<T>(list: T[], key: (x: T) => string): T[][] {

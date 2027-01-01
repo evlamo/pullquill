@@ -73,28 +73,28 @@ describe('breaks set by hand', () => {
     expect(doc().pieces[p]!.breaks).toEqual({ [l]: [2] })
   })
 
-  test('a break that makes no sense costs only itself', async () => {
+  test('breaks that make no sense: the whole file is refused, with the reason', async () => {
     const { l, p } = await post([4])
     const good = await makeBackup()
-    const many = Array.from({ length: 150 }, (_, n) => n + 1)
-    const tries: [string, unknown, unknown][] = [
-      ['odd places', { [l]: [3, 0, -2, 1.5, '4', null, 5] }, { [l]: [3, 5] }],
-      ['too many', { [l]: many }, { [l]: many.slice(0, 100) }],
-      // Nobody took these breaks away, so the line goes back to natural ones.
-      ['nothing good in it', { [l]: ['x'] }, {}],
-      ['no list', { [l]: { 0: 4 } }, {}],
-      ['a word', { [l]: 'four' }, {}],
-      ['an odd name beside a good one', { '../x': [1], [l]: [4] }, { [l]: [4] }],
-      ['a list in place of the table', [4], {}],
-      ['a number in place of the table', 7, {}],
-      ['missing', undefined, {}],
+    const before = copy(doc())
+    const tries: [string, unknown][] = [
+      ['odd places', { [l]: [3, 0, -2, 1.5, '4', null, 5] }], ['no list', { [l]: { 0: 4 } }], ['a word', { [l]: 'four' }],
+      ['an odd name beside a good one', { '../x': [1], [l]: [4] }], ['a list in place of the table', [4]], ['a number in place of the table', 7], ['missing', undefined],
     ]
-    for (const [name, breaks, want] of tries) {
-      await deleteEverything()
+    for (const [name, breaks] of tries) {
       const file = await edited(good, (d) => { (d.pieces[p] as unknown as Record<string, unknown>).breaks = breaks })
-      expect(await restoreBackup(file), name).toEqual({ ok: true, books: 1 })
-      expect(doc().pieces[p]!.breaks, name).toEqual(want)
+      expect(await restoreBackup(file, never), name).toEqual({ ok: false, says: `Part of this backup is damaged: the breaks in a post ${breaks === undefined ? 'are missing' : 'are not what they should be'}. Nothing was changed.` })
+      expect(copy(doc()), name).toEqual(before)
     }
+  })
+
+  test('any number of breaks comes back', async () => {
+    const many = Array.from({ length: 150 }, (_, n) => n + 1)
+    const { l, p } = await post(many)
+    const file = await makeBackup()
+    await deleteEverything()
+    expect(await restoreBackup(file, never)).toEqual({ ok: true, books: 1 })
+    expect(doc().pieces[p]!.breaks).toEqual({ [l]: many })
   })
 })
 
@@ -214,7 +214,7 @@ describe('one manuscript in the backup is damaged and the book is here', () => {
     await work(w)
     await saveSettings({ credit: true })
     const [before, shelf] = [all(w.b), doc().shelf]
-    expect(await restoreBackup(file, never)).toEqual({ ok: true, books: 1, notes: [KEPT] })
+    expect(await restoreBackup(file, never)).toEqual({ ok: true, books: 1, notes: [KEPT, 'Your settings stay as they are here, because a book stays as it is. Credit to Pullquill: on here, off in the backup.'] })
     expect(all(w.b)).toEqual(before)
     expect(doc().shelf).toEqual(shelf)
     // The credit is drawn on its posts too, so the settings stay with the book.
@@ -478,21 +478,37 @@ describe('the browser no longer has a manuscript', () => {
   })
 })
 
-describe('"saved" on a post from 1.1.1, which did not note what the file showed', () => {
-  const old = async () => {
+describe('"saved" on a post', () => {
+  const source = () => ({ doc: doc(), book: bookOf, credit: useStore.getState().settings.credit })
+  /** A post whose file was handed over. Version 1.1.1 did not note what the file showed. */
+  const made = async (noted = true) => {
     const id = await addBook(novel('Ines'))
     editBook(id, { title: 'First Lamp' })
     const l = mark(id, 'Ines counted 2 lamps that night.')
     const p = keepPiece(linePiece(doc(), doc().lines[l]!, 'graphic')).id
-    editPiece(p, { madeAt: 5 }, 'x')
+    if (noted) markMade([{ id: p, of: stampOf(doc().pieces[p]!, source()) }])
+    else editPiece(p, { madeAt: 5 }, 'x')
     await flush()
     await reload()
-    expect(doc().pieces[p]).not.toHaveProperty('madeOf')
-    return { id, l, p, s: doc().books[id]!.seriesId, saved: () => savedAsIs(doc().pieces[p]!, doc()) }
+    return { id, l, p, s: doc().books[id]!.seriesId, saved: () => savedAsIs(doc().pieces[p]!, source()) }
   }
 
-  test('stays while the post is as it was', async () => {
-    const { id, l, p, saved } = await old()
+  test('is never claimed when nobody noted what the file showed, also not after a backup', async () => {
+    const { l, p, saved } = await made(false)
+    expect(doc().pieces[p]).not.toHaveProperty('madeOf')
+    expect(saved()).toBe(false)
+    editLine(l, { source: 'own', words: 'Entirely other words.' })
+    const file = await makeBackup()
+    await deleteEverything()
+    expect(await restoreBackup(file, never)).toMatchObject({ ok: true })
+    expect(doc().pieces[p]!.madeAt).toBe(5)
+    expect(saved()).toBe(false)
+    markMade([{ id: p, of: stampOf(doc().pieces[p]!, source()) }])
+    expect(saved()).toBe(true)
+  })
+
+  test('stays while the picture would be the same', async () => {
+    const { id, l, p, saved } = await made()
     expect(saved()).toBe(true)
     editPiece(p, { caption: 'Another caption.' }, 'Edit a caption')
     editBook(id, { tags: '#lamps' })
@@ -504,58 +520,41 @@ describe('"saved" on a post from 1.1.1, which did not note what the file showed'
     expect(saved()).toBe(true)
   })
 
-  test('goes when the words change, comes back with Undo, and goes again with the next change', async () => {
-    const { l, saved } = await old()
+  test('goes when the words change, comes back with Undo, and comes back with a backup', async () => {
+    const { l, saved } = await made()
+    const file = await makeBackup()
     editLine(l, { source: 'own', words: 'Entirely other words.' })
     expect(saved()).toBe(false)
     undo()
     expect(saved()).toBe(true)
     editLine(l, { source: 'own', words: 'Some other words.' })
-    expect(saved()).toBe(false)
     await flush()
     await reload()
-    expect(saved()).toBe(false)
-  })
-
-  test.each<[string, (x: { id: string; l: string; p: string; s: string }) => void]>([
-    ['the look', ({ s }) => setLook(s, { look: 'thorn' })], ['the lettering', ({ s }) => setLook(s, { settings: { lettering: 2 } })], ['the title on it', ({ id }) => editBook(id, { title: 'Another Lamp' })],
-    ['its size', ({ p }) => editPiece(p, { size: 'square' })], ['a stressed word', ({ l }) => editLine(l, { stress: [1] })],
-  ])('goes when this changes: %s', async (_, change) => {
-    const o = await old()
-    change(o)
-    expect(o.saved()).toBe(false)
-  })
-
-  test('a new file makes it saved again', async () => {
-    const { l, p, saved } = await old()
-    editLine(l, { source: 'own', words: 'Entirely other words.' })
-    markMade([{ id: p, of: stampOf(doc().pieces[p]!, doc()) }])
-    expect(saved()).toBe(true)
-  })
-
-  test('a backup from then goes back to saved over the changed post, and asks nothing when nothing changed', async () => {
-    const { l, p, saved } = await old()
-    const file = await makeBackup()
-    editPiece(p, { caption: 'x' }, 'Edit a caption')
-    editPiece(p, { caption: undefined }, 'Edit a caption')
-    expect(await restoreBackup(file, never)).toMatchObject({ ok: true })
-    editLine(l, { source: 'own', words: 'Entirely other words.' })
-    undo()
-    editLine(l, { source: 'own', words: 'Entirely other words.' })
     expect(saved()).toBe(false)
     expect(await restoreBackup(file, answers(true).ask)).toMatchObject({ ok: true })
     expect(saved()).toBe(true)
   })
 
+  test.each<[string, (x: { id: string; l: string; p: string; s: string }) => unknown]>([
+    ['the look', ({ s }) => setLook(s, { look: 'thorn' })], ['the lettering', ({ s }) => setLook(s, { settings: { lettering: 2 } })], ['the title on it', ({ id }) => editBook(id, { title: 'Another Lamp' })],
+    ['its size', ({ p }) => editPiece(p, { size: 'square' })], ['a stressed word', ({ l }) => editLine(l, { stress: [1] })], ['the credit', () => saveSettings({ credit: true })],
+    ['the pen name', ({ id }) => editBook(id, { pen: 'Odile Made Up' })], ['the color', ({ id }) => editBook(id, { accent: '#123456' })],
+  ])('goes when this changes: %s', async (_, change) => {
+    const o = await made()
+    expect(o.saved()).toBe(true)
+    await change(o)
+    expect(o.saved()).toBe(false)
+  })
+
   test('a post that comes back into a series with another look is not called saved', async () => {
-    const { id, p, s, saved } = await old()
+    const { id, p, s, saved } = await made()
     const b = await addBook(novel('Tomas'), s)
     const file = await damaged(await makeBackup(), b)
     setLook(s, { look: 'thorn' })
     expect(saved()).toBe(false)
     expect(await restoreBackup(file, answers(true).ask)).toMatchObject({ ok: true })
     expect(doc().books[id]!.seriesId).toBe(s)
-    expect(doc().pieces[p]!.madeAt).toBe(5)
+    expect(doc().pieces[p]!.madeAt).toBeGreaterThan(5)
     expect(saved()).toBe(false)
   })
 })

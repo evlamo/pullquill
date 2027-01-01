@@ -22,13 +22,13 @@ vi.mock('../../src/render/make.ts', () => ({
 
 const { cancel, delivered, makeOne, makeSet, useJobs } = await import('../../src/kit/jobs.ts')
 const { savedAsIs } = await import('../../src/kit/ready.ts')
-const { addBook, addLine, editLine, editPiece, keepPiece, linePiece, movePiece, removePiece, setLook } = await import('../../src/store/actions.ts')
-const { bookOf, deleteEverything, undo, useStore } = await import('../../src/store/store.ts')
+const { addBook, addLine, editBook, editLine, editPiece, keepPiece, linePiece, movePiece, removePiece, setLook } = await import('../../src/store/actions.ts')
+const { bookOf, deleteEverything, saveSettings, undo, useStore } = await import('../../src/store/store.ts')
 const { openPasted } = await import('../../src/text/open.ts')
 
 const doc = () => useStore.getState().doc
 const job = () => useJobs.getState().jobs.at(-1)!
-const saved = (id: string) => savedAsIs(doc().pieces[id]!, doc())
+const saved = (id: string) => savedAsIs(doc().pieces[id]!, { doc: doc(), book: bookOf, credit: useStore.getState().settings.credit })
 const until = async (ok: () => boolean, what: string) => { for (let n = 0; n < 400; n++) { if (ok()) return; await new Promise((r) => { setTimeout(r, 5) }) } throw new Error(`never: ${what}`) }
 /** Lets the drawing that is held go on, once it has begun. */
 const go = async () => { await until(() => drawing.held.length > 0, 'a file is being made'); drawing.held.shift()!() }
@@ -176,9 +176,30 @@ describe('"saved"', () => {
     expect(saved(posts[0]!)).toBe(true)
   })
 
-  test('stays for a post saved with a version that did not keep what the file showed', async () => {
+  test('goes when anything else that is drawn changes: the credit, the title, the pen name', async () => {
+    const { id, posts } = await set(ONE)
+    editBook(id, { title: 'Lamps', pen: 'Ada Vale' })
+    makeOne(doc().pieces[posts[0]!]!)
+    await until(() => job().state === 'done', 'done')
+    expect(saved(posts[0]!)).toBe(true)
+    await saveSettings({ credit: true })
+    expect(saved(posts[0]!)).toBe(false)
+    await saveSettings({ credit: false })
+    expect(saved(posts[0]!)).toBe(true)
+    for (const change of [{ title: 'Lanterns' }, { pen: 'Ada Vole' }]) {
+      editBook(id, change, `${Object.keys(change).join()}`)
+      expect(saved(posts[0]!)).toBe(false)
+      undo()
+      expect(saved(posts[0]!)).toBe(true)
+    }
+    // No picture shows these.
+    await saveSettings({ textSize: 2, overlay: true })
+    expect(saved(posts[0]!)).toBe(true)
+  })
+
+  test('is not claimed for a post saved with a version that did not keep what the file showed', async () => {
     const { posts } = await set(ONE)
     editPiece(posts[0]!, { madeAt: 5 }, 'x')
-    expect(saved(posts[0]!)).toBe(true)
+    expect(saved(posts[0]!)).toBe(false)
   })
 })

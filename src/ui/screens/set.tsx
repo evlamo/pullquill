@@ -31,10 +31,12 @@ export function SetScreen({ w }: { w: Work }) {
 
   const video = useStore((s) => s.video)
   const texts = useTexts((s) => s.n)
+  const credit = useStore((s) => s.settings.credit)
 
   const pieces = useMemo(() => rec.pieceIds.map((id) => doc.pieces[id]).filter((p): p is Piece => !!p), [rec.pieceIds, doc.pieces])
   // The manuscript arriving changes what bookOf returns.
   const stops = useMemo(() => pieces.map((p) => stopOf(p, doc, bookOf, video)), [pieces, doc, video, texts])
+  const saved = useMemo(() => pieces.map((p) => savedAsIs(p, { doc, book: bookOf, credit })), [pieces, doc, credit, texts])
   const some = stops.filter((s) => !s).length
   const at = Math.max(0, pieces.findIndex((p) => p.id === picked))
   const piece = pieces[at]
@@ -105,7 +107,7 @@ export function SetScreen({ w }: { w: Work }) {
                 <Still piece={p} />
                 <span className="hide">Post {n + 1}: {typeName(p)}. {pieceLabel(p, doc, bookOf, 60)}</span>
               </button>
-              <span className="run-under"><b>{n + 1}</b> {p.kind === 'line' ? sizedName(p) : kindName(p)}{savedAsIs(p, doc) ? ', saved' : ''}<br />{date ? niceDate(date) : ''}{pieceIsLate(p, doc, bookOf) ? <em> Late</em> : null}{again[n] ? <span> Same caption</span> : null}{stops[n] ? <em> {stops[n].tag}</em> : null}</span>
+              <span className="run-under"><b>{n + 1}</b> {p.kind === 'line' ? sizedName(p) : kindName(p)}{saved[n] ? ', saved' : ''}<br />{date ? niceDate(date) : ''}{pieceIsLate(p, doc, bookOf) ? <em> Late</em> : null}{again[n] ? <span> Same caption</span> : null}{stops[n] ? <em> {stops[n].tag}</em> : null}</span>
             </li>
           )
         })}

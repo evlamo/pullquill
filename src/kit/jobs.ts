@@ -75,8 +75,7 @@ function asItem(piece: Piece): Item {
   return { piece, label: piece.kind === 'line' ? inMarks(label) : `${kindName(piece)}: ${label}`, state: says ? 'left' : 'waiting', part: 0, says }
 }
 
-/** All that decides how the file of a piece comes out. */
-const keyOf = (piece: Piece, s = useStore.getState()): string => [stampOf(piece, s.doc), s.settings.credit, ...linesIn(piece, s.doc).map((l) => s.doc.books[l.bookId]?.edition)].join()
+const signOf = (piece: Piece, s = useStore.getState()): string => stampOf(piece, { doc: s.doc, book: bookOf, credit: s.settings.credit })
 
 /** The set as it is on the screen now. A file is kept only while its post still shows the same. */
 function asOnScreen(job: Job): Item[] {
@@ -87,8 +86,8 @@ function asOnScreen(job: Job): Item[] {
     if (!piece) return []
     const now = asItem(piece)
     const it = had.get(id)
-    const { state, part, says, files, of, key } = it ?? now
-    return [now.state !== 'left' && it && (state === 'failed' || (state === 'done' && key === keyOf(piece))) ? { ...now, state, part, says, files, of, key } : now]
+    const { state, part, says, files, of } = it ?? now
+    return [now.state !== 'left' && it && (state === 'failed' || (state === 'done' && !!of && of === signOf(piece))) ? { ...now, state, part, says, files, of } : now]
   })
 }
 
@@ -137,8 +136,8 @@ async function makeItem(id: number, n: number, given: Piece): Promise<void> {
   const signal = stops.get(id)!.signal
   patchItem(id, n, { state: 'making' })
   try {
-    const { files, piece, of, key } = await makeFiles(given, (part) => patchItem(id, n, { part }), signal)
-    patchItem(id, n, { state: 'done', part: 1, files, piece, of, key })
+    const { files, piece, of } = await makeFiles(given, (part) => patchItem(id, n, { part }), signal)
+    patchItem(id, n, { state: 'done', part: 1, files, piece, of })
   } catch (e) {
     if (signal.aborted) return
     patchItem(id, n, { state: 'failed', says: e instanceof Error && e.message ? e.message : 'Something went wrong while making this one.' })
@@ -157,13 +156,15 @@ export async function makeFiles(given: Piece, progress: (part: number) => void, 
   if (stop) throw new Error(stop.says)
   const { makePiece } = await import('../render/make.ts')
   const scene = compose(piece, { doc: s.doc, book: bookOf, credit: s.settings.credit })
+  // Taken now, with the scene: what changes while the file is made is not in it.
+  const of = signOf(piece, s)
   const covers: Record<string, Picture> = {}
   for (const key of coversIn(scene)) {
     const pic = await coverPicture(key)
     if (pic) covers[key] = pic
   }
   const files = await makePiece(scene, { covers, expect: expected(piece, s.doc), video: s.video === 'checking' ? 'none' : s.video, progress, signal })
-  return { files, piece, of: stampOf(piece, s.doc), key: keyOf(piece, s) }
+  return { files, piece, of }
 }
 
 /** The files are with the author now: saved, or shared from a phone. Only then a post is called saved. */
