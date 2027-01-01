@@ -52,7 +52,7 @@ export function BackupButtons() {
           {ask.titles.length > 0 && <p>{ask.titles.map((t) => `“${t}”`).join(' and ')} here {ask.titles.length === 1 ? 'is' : 'are'} not the same as in this backup. Later marks stay. Later posts and captions go.</p>}
           {ask.more.map((m) => <p style={{ overflowWrap: 'anywhere' }} key={m}>{m}</p>)}
           <p>Undo brings back what’s here now. Use it before reloading or saving in another tab.</p>
-          <div className="row"><Button main onClick={() => answer(false)}>Keep what is here</Button><Button onClick={() => answer(true)}>Go back to the backup</Button></div>
+          <div className="row"><Button main onClick={() => answer(false)}>Keep what is here</Button><Button onClick={() => answer(true)}>Restore backup</Button></div>
         </Dialog>
       )}
     </>

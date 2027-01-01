@@ -14,6 +14,7 @@ interface State {
   ready: boolean
   /** Set when the browser refuses to store anything. */
   storage: 'ok' | 'blocked' | 'full'
+  opening?: 'unreadable' | 'unsaved'
   doc: Doc
   past: Step[]
   future: Step[]
@@ -96,6 +97,11 @@ export function flush(): Promise<void> {
 }
 
 async function write(): Promise<void> {
+  // Never save part of a repair with a later edit. Retry against what is there now.
+  if (get().opening === 'unsaved') {
+    try { await snapshot(false, true, []) } catch (e) { return failed(e) }
+    set({ opening: undefined })
+  }
   for (let n = 0; n < 9; n++) {
     const from = saved
     const to = get().doc
@@ -117,7 +123,7 @@ async function write(): Promise<void> {
       if (get().storage !== 'ok') {
         await refreshShelf()
         await checkStorage()
-        set({ storage: 'ok' })
+        set({ storage: 'ok', opening: undefined })
       }
       return
     } catch (e) {
@@ -563,7 +569,13 @@ export async function refreshShelf(): Promise<void> {
 export async function reload(): Promise<void> {
   const before = get().doc
   const changes: string[] = []
-  const { doc, settings } = await snapshot(false, true, changes)
+  const { doc, settings } = await snapshot(false, true, changes).catch(async (e) => {
+    changes.length = 0
+    const copy = await snapshot(false, false, changes)
+    failed(e)
+    set({ opening: 'unsaved' })
+    return copy
+  })
   if (changes.length) toast(`On opening your shelf: ${changes.join('; ')}.`)
   // Another tab, or an older version of this page, may have put another manuscript under a number this tab has in memory.
   for (const b of Object.values(doc.books)) {
@@ -588,8 +600,11 @@ export async function start(): Promise<void> {
   })
   channel?.postMessage('here')
   try {
-    await reload()
-    await whenAlone(async () => {
+    await reload().catch((e) => {
+      set({ opening: 'unreadable' })
+      throw e
+    })
+    if (get().storage === 'ok') await whenAlone(async () => {
       alone = !!channel && !heard
       await sweep()
       await tellLost()
@@ -617,7 +632,7 @@ export async function deleteEverything(): Promise<void> {
   pictures.clear()
   blobs.clear()
   for (const u of Object.values(get().coverUrls)) URL.revokeObjectURL(u)
-  set((s) => ({ doc: EMPTY, past: [], future: [], settings: DEFAULTS, coverUrls: {}, toast: staleToast(s.toast) }))
+  set((s) => ({ doc: EMPTY, opening: undefined, past: [], future: [], settings: DEFAULTS, coverUrls: {}, toast: staleToast(s.toast) }))
   await wipe()
   channel?.postMessage('changed')
 }

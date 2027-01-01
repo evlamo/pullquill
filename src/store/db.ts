@@ -235,7 +235,14 @@ export function sameShelf(a: Shelf, b: Shelf): boolean {
 export async function snapshot(withFiles = false, finishUndo = false, opening?: string[]): Promise<Shelf & Files> {
   const tx = (await db()).transaction(ALL, finishUndo ? 'readwrite' : 'readonly')
   tx.done.catch(() => undefined)
-  const shelf = await records(tx, opening, withFiles)
+  let shelf: Shelf
+  try {
+    shelf = await records(tx, opening, withFiles)
+  } catch (e) {
+    // A synchronous refusal does not abort earlier writes by itself.
+    try { tx.abort() } catch { /* Already aborted. */ }
+    throw e
+  }
   const files: Files = { texts: new Map(), covers: new Map() }
   if (withFiles) await Promise.all(Object.values(shelf.doc.books).map(async (b) => {
     const key = `${b.id}:${b.edition}`

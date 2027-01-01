@@ -12,6 +12,7 @@ import { setUi } from '../state.ts'
 export default function Shelf() {
   const doc = useStore((s) => s.doc)
   const kept = useStore((s) => s.storage === 'ok')
+  const unreadable = useStore((s) => s.opening === 'unreadable')
   const open = useOpener()
   const device = useDevice()
   const [over, setOver] = useState(false)
@@ -25,7 +26,7 @@ export default function Shelf() {
         <div className="row"><Button main onClick={open.choose} disabled={open.busy}>Open a chapter</Button><Button onClick={open.paste}>Paste text</Button></div>
       </header>
       {open.node}
-      {!all.length && (
+      {!all.length && !unreadable && (
         <section className="empty-shelf">
           <h2>Nothing here yet</h2>
           <p>Open a Word file, an EPUB or plain text. One chapter is enough. It stays on this {device}.</p>

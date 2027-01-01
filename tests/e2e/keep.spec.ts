@@ -54,7 +54,7 @@ for (const two of [false, true]) {
     await other?.goto(`${APP}#/shelf`)
     await other?.getByRole('link', { name: 'Another Lamp' }).waitFor()
     await page.getByLabel('Choose a backup').setInputFiles({ name: 'b.zip', mimeType: 'application/zip', buffer })
-    await page.getByRole('button', { name: 'Go back to the backup' }).click()
+    await page.getByRole('button', { name: 'Restore backup' }).click()
     const undo = page.locator('.shelf-foot .note').getByRole('button', { name: 'Undo' })
     await expect(undo).toBeVisible()
     let asked = 0
@@ -88,7 +88,7 @@ test('a backup without one manuscript brings back the other books, names that on
   await fresh.goto('#/shelf')
   await fresh.getByLabel('Choose a backup').setInputFiles({ name: 'b.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync(files)) })
   await expect(fresh.getByRole('dialog')).toContainText('The manuscript of “The Keeper’s Light” is not whole in this backup.')
-  await fresh.getByRole('button', { name: 'Go back to the backup' }).click()
+  await fresh.getByRole('button', { name: 'Restore backup' }).click()
   await expect(fresh.getByRole('alert')).toHaveText('1 book restored. The manuscript of “The Keeper’s Light” is not whole in this backup. Its marks and captions are back. Open the book and add the file again.')
   await expect(fresh.locator('.book-row')).toHaveCount(2)
   await expect(fresh.locator('.book-row').filter({ hasText: 'The Keeper’s Light' })).toContainText('No manuscript, 1 line')
@@ -143,7 +143,7 @@ test('a book whose manuscript is damaged in the backup stays as it is, and the q
   const ask = page.getByRole('dialog')
   await expect(ask).toContainText('“The Keeper’s Light” stays as it is here, because its manuscript is not whole in this backup.')
   await sound(page, 'the question with a book that stays')
-  await ask.getByRole('button', { name: 'Go back to the backup' }).click()
+  await ask.getByRole('button', { name: 'Restore backup' }).click()
   await expect(page.locator('.shelf-foot .note')).toContainText('1 book restored. The manuscript of “The Keeper’s Light” is not whole in this backup, so your copy here was not changed.')
   await page.goto(`#/book/${other}/look`)
   await expect(page.getByRole('radio', { name: 'Large' }).first()).not.toBeChecked()
@@ -198,3 +198,36 @@ test('a late line that is retyped, or pasted and kept in the author’s words, i
   await expect(asks).toBeVisible()
   await sound(page, 'a retyped late line')
 })
+
+for (const failure of ['read', 'write', 'both']) {
+  test(`opening a shelf with a repair when storage refuses ${failure}`, async ({ page }) => {
+    await openFile(page, 'lake.txt', strToU8('The water rose that night. The road was gone by dawn.'), 'text/plain')
+    await page.waitForURL('**/lines')
+    await page.goto('#/shelf')
+    await expect(page.locator('.book-row')).toHaveCount(1)
+    await page.evaluate(async () => {
+      const d = await new Promise<IDBDatabase>((ok) => { const q = indexedDB.open('pullquill'); q.onsuccess = () => ok(q.result) })
+      const t = d.transaction('meta', 'readwrite')
+      t.objectStore('meta').put([], 'shelf')
+      await new Promise<void>((ok) => { t.oncomplete = () => ok() })
+      d.close()
+    })
+    await page.addInitScript((mode) => {
+      if (mode !== 'write') IDBObjectStore.prototype.getAll = () => { throw new DOMException('blocked', 'SecurityError') }
+      if (mode !== 'read') IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError') }
+    }, failure)
+    await page.reload()
+    const alarm = page.locator('.alarm').first()
+    if (failure === 'write') {
+      await expect(page.locator('.book-row')).toHaveCount(1)
+      await expect(alarm).toContainText('could not save the repairs')
+      const zip = unzipSync(await bytesOf(await download(page, 'Back up now')))
+      expect(Object.keys(JSON.parse(strFromU8(zip['backup.json']!)).doc.books)).toHaveLength(1)
+    } else {
+      await expect(alarm).toContainText('could not read your shelf')
+      await page.getByRole('button', { name: 'Back up now' }).click()
+      await expect(page.locator('.toast')).toContainText('No backup was made')
+    }
+    await expect(page.getByText('Nothing here yet')).toHaveCount(0)
+  })
+}

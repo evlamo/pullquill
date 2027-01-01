@@ -438,3 +438,24 @@ test.each(['move', 'delete', 'unmark'])('a series fills itself in, even after it
   expect(linesIn(auto, d).map((l) => l.id)).toEqual([line, other])
   for (const l of linesIn(auto, d)) expect(captionFor(auto, d, opened.bookOf)).toContain(showLine(l, opened.bookOf(l.bookId)).text)
 })
+
+test('a repair refused at its second write stays in this tab until all of it fits', async () => {
+  const a = await add('Lake'), b = await add('Brook'), d = await db()
+  for (const x of [a, b]) await d.put('books', { ...doc().books[x.id]!, pieceIds: [] }, x.id)
+  const raw = await d.getAll('books'), put = IDBObjectStore.prototype.put
+  let n = 0
+  const refuse = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+    if (this.name === 'books' && ++n % 2 === 0) throw new DOMException('full', 'QuotaExceededError')
+    return put.apply(this, args)
+  })
+  const tab = await fresh()
+  expect(tab.useStore.getState().storage).toBe('full')
+  for (const x of [a, b]) expect(tab.useStore.getState().doc.books[x.id]?.pieceIds).toEqual([x.post])
+  expect(await d.getAll('books')).toEqual(raw)
+  await tab.flush()
+  expect(await d.getAll('books')).toEqual(raw)
+  refuse.mockRestore()
+  await tab.flush()
+  expect(tab.useStore.getState().storage).toBe('ok')
+  for (const x of [a, b]) expect((await d.get('books', x.id))?.pieceIds).toEqual([x.post])
+})

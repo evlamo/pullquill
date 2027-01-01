@@ -25,6 +25,7 @@ function App() {
   const path = usePath()
   const ready = useStore((s) => s.ready)
   const storage = useStore((s) => s.storage)
+  const opening = useStore((s) => s.opening)
   const note = useStore((s) => s.toast)
   const update = useUi((s) => s.update)
   const working = useJobs((s) => s.jobs.length > 0)
@@ -74,7 +75,9 @@ function App() {
       )}
       {storage !== 'ok' && (
         <div className="alarm" role="alert">
-          <p><b>{storage === 'full' ? 'This browser’s storage is full.' : 'This browser won’t let Pullquill save.'}</b> Some work may be only in this tab. Make a backup before you close it.{storage === 'full' ? ' Then free some disk space.' : ' Check browser storage.'}</p>
+          {opening === 'unreadable' ? <p>Pullquill could not read your shelf. Check browser storage. Back up any new work before closing this tab.</p>
+            : opening === 'unsaved' ? <p>Pullquill could not save the repairs. This tab shows the repaired shelf. Back up now, then free some room and check browser storage.</p>
+            : <p><b>{storage === 'full' ? 'This browser’s storage is full.' : 'This browser won’t let Pullquill save.'}</b> Some work may be only in this tab. Make a backup before you close it.{storage === 'full' ? ' Then free some disk space.' : ' Check browser storage.'}</p>}
           <Button onClick={() => void saveBackup()}>Back up now</Button>
         </div>
       )}
