@@ -117,6 +117,13 @@ function readShelf(d: Any, owners: Any, issues: Repair[]): Doc {
   for (const b of Object.values(books)) labels.set(b.id, b)
   const series = table<Series>(d.series, 'series', SERIES, ['settings', LOOK])
   const lines = table<Line>(d.lines, 'mark', LINE)
+  // In an older ZIP, file order breaks ties between pasted lines. Keep that choice after a reload.
+  const last = new Map<string, Line>()
+  for (const l of Object.values(lines).filter((l) => l.source === 'own').sort((a, b) => a.createdAt - b.createdAt)) {
+    const prev = last.get(l.bookId)
+    if (prev && (l.createdAt < prev.createdAt || (l.createdAt === prev.createdAt && l.id < prev.id))) l.createdAt = prev.createdAt + 1
+    last.set(l.bookId, l)
+  }
   const pieces = table<Piece>(d.pieces, 'post', PIECE, ['mix', MIX])
   // Do not count a rejected post twice, once for the row and once for its place.
   if (rejected.size) for (const b of Object.values(books)) b.pieceIds = b.pieceIds.filter((id) => !rejected.has(id))

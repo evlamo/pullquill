@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import './storage.ts'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { addBook, addLine, editBook, editPiece, freshPiece, keepPiece, linePiece, moveBook, removeBook, removeLine, replaceText } from '../../src/store/actions.ts'
+import { addBook, addLine, addOwnLine, editBook, editPiece, freshPiece, keepPiece, linePiece, moveBook, removeBook, removeLine, replaceText } from '../../src/store/actions.ts'
 import { makeBackup, restoreBackup } from '../../src/store/backup.ts'
 import { db, setMeta } from '../../src/store/db.ts'
 import type { Doc } from '../../src/store/model.ts'
@@ -485,4 +485,23 @@ test('a short opening note points to every repair, including the last', async ()
   expect(state.toast?.text).toContain('Shelf under Backup')
   expect(state.repairNote).toContain('20 lines kept as marked')
   for (let i = 0; i < 20; i++) expect(state.repairNote).toContain(`The river at mile ${i}.`)
+})
+
+test.each(['paste', 'old backup'])('a series keeps its first line when two arrive together: %s', async (way) => {
+  const id = await addBook(wind('east'))
+  const post = keepPiece(freshPiece(doc().books[id]!, 'seriesLines', 'video', []))
+  vi.spyOn(Date, 'now').mockReturnValue(1000)
+  const first = addOwnLine(id, 'First to the river.'), second = addOwnLine(id, 'Last to the sea.')
+  vi.restoreAllMocks()
+  const f = await unzip(await makeBackup()), j = main(f)
+  if (way === 'old backup') {
+    // ZIP order is known, but browser storage will read these in the opposite order.
+    j.doc.lines = { zz: { ...j.doc.lines[first]!, id: 'zz', createdAt: 1000 }, aa: { ...j.doc.lines[second]!, id: 'aa', createdAt: 1000 } }
+    Reflect.deleteProperty(j, 'owners')
+    f['backup.json'] = strToU8(JSON.stringify(j))
+  } else expect(j.doc.lines[first]!.createdAt).toBeLessThan(j.doc.lines[second]!.createdAt)
+  await deleteEverything()
+  expect(await restoreBackup(repack(f))).toEqual({ ok: true, books: 1 })
+  const tab = await fresh()
+  expect(linesIn(post, tab.useStore.getState().doc)[0]?.words).toBe('First to the river.')
 })

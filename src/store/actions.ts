@@ -306,7 +306,10 @@ export function addLine(bookId: string, start: number, end: number, more: Partia
 
 export function addOwnLine(bookId: string, words: string, note: Line['note'] = 'yours', near?: number): string {
   const id = newId()
-  const line: Line = { id, bookId, source: 'own', start: 0, end: 0, words: words.replace(/\s+/g, ' ').trim(), quotes: 'auto', note, ...(near === undefined ? {} : { near }), createdAt: Date.now() }
+  // Several pasted lines can arrive in one millisecond. Keep their order when storage sorts by id.
+  let createdAt = Date.now()
+  for (const l of Object.values(get().doc.lines)) if (l.bookId === bookId && l.source === 'own') createdAt = Math.max(createdAt, l.createdAt + 1)
+  const line: Line = { id, bookId, source: 'own', start: 0, end: 0, words: words.replace(/\s+/g, ' ').trim(), quotes: 'auto', note, ...(near === undefined ? {} : { near }), createdAt }
   commit('Add a line', (d) => ({ ...d, lines: { ...d.lines, [id]: line } }))
   return id
 }
