@@ -80,10 +80,13 @@ Work is kept per browser, per device and per address. Check these first:
 
 ## Backups that won't restore
 
-Restoring an old backup over newer work takes a book back to how it was then. You are asked first, and **Undo** stands in the note if it was a mistake.
+Restoring an old backup over newer work takes a book back to how it was then. You are asked first, and **Undo** stands in the note if it was a mistake. It works until you reload the page or change something in a second tab.
 
 - **"The manuscript of … is not whole in this backup"** or **"is not in this backup."** The other books in the backup are restored. If the note says that your copy here was not changed, there is nothing to do. Otherwise the marks and captions of the named book come back. Open the book and add its file again.
 - **"This backup is not complete."** You see this when the backup is made. A manuscript or cover is not in this browser any more or could not be read. Everything else is in the file. Keep your own copy of what is named.
+- **"The cover of … is not whole in this backup."** The cover file is damaged. If you have a cover here, it stays. Otherwise add it again.
+- **"Part of this backup is damaged"** or **"This backup is damaged, so it was not restored."** The list of your records in the file is not what Pullquill wrote. Nothing was changed. Copy the file again from where you kept it, or use an older backup.
+- **"This browser's storage is full, so the backup was not restored."** Nothing was changed. Free some disk space, then try again.
 - **"The set you download has a different use."** You chose the ZIP of posts. The backup's name begins with `pullquill-backup-`.
 - **"This backup came from a newer version of Pullquill."** Reload the page to update, then try again.
 - **"This is not a ZIP file, or it is damaged."** Some computers unpack ZIP files as they arrive. Look for the original file, or copy the backup again from where you kept it.

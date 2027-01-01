@@ -44,7 +44,7 @@ Shows your books, with the number of words, marked lines and pieces.
 | Series name | Type it above the books. It appears on series posts and end cards. |
 | Arrows | Move a book earlier or later. This is the order series posts use. |
 | **Details** | Opens the [book details](#book-details). |
-| Trash button | Deletes the book. **Undo** brings it back while the step is still kept. |
+| Trash button | Deletes the book. **Undo** brings it back while the step is still kept. Its manuscript and cover stay in this browser until Pullquill is next opened with no other tab open. |
 | **Back up**, **Restore a backup** | See [backups](#backups). |
 | **Add the Jane Eyre sample** | Adds the two public domain sample chapters. |
 
@@ -222,15 +222,18 @@ Five things may change, and none of them changes a word:
 
 ## Backups
 
-**Back up** saves `pullquill-backup-YYYY-MM-DD.zip`, with your books, marks, covers, sets and settings. If a manuscript or cover is not in this browser any more or can't be read, the backup is made without it, and a note and the `READ-ME.txt` in the file name it. **Restore a backup** checks the whole file before it changes anything. Every whole book is restored, and one that is not whole is named.
+**Back up** saves `pullquill-backup-YYYY-MM-DD.zip`, with your books, marks, covers, sets and settings. If a manuscript or cover is not in this browser any more or can't be read, the backup is made without it, and a note and the `READ-ME.txt` in the file name it. The settings in it are the newest ones, also when another tab changed them.
+
+**Restore a backup** checks the whole file before it changes anything. If the file, or its list of records, is damaged, nothing is changed and the page says why. A manuscript or cover that is damaged is named, and the rest is restored. All of it is stored in one step: if the browser has no room, nothing is changed and the page says so. If the browser was not saving anything before, the backup opens in this tab only, and the note says that.
 
 What restoring does to work that is already there:
 
 - Books that are not in the backup stay as they are.
-- If a book on your shelf has its look, name or order from a series that is in the backup, you are asked first, because that goes back too.
+- If a book on your shelf has its look, name or order from a series that is in the backup, you are asked first, because that goes back too. The order of the books in a series and of the shelf is shown as it is and as it would be.
 - A book that is here stays as it is when its manuscript is damaged in the backup, or when the backup was made without the manuscript and your copy here has one. Its series and your settings stay too. Another book of that series goes back without the series, or comes back in a series of its own, and the note says which.
-- A book that is in both goes back to how it was in the backup, with its details, marks and posts. Lines you marked since then are kept. If the two are not the same you are asked first, and **Undo** in the note reverses it.
-- Your settings, such as the pen name for new books, are replaced by the ones in the backup, unless a book stayed as it is for the reason above. **Undo** does not bring those back.
+- A book that is in both goes back to how it was in the backup, with its manuscript, cover, details, marks and posts. If the two are not the same you are asked first, and if the manuscript is a different one, the question says so. Lines you marked since then are kept and move with their words. If their words are not in the manuscript from the backup, they are named. **Undo** in the note reverses all of it.
+- If a cover is damaged in the backup, the cover here stays, and the note names the book.
+- Your settings, such as the pen name for new books, are replaced by the ones in the backup. The question names each one that changes, here and in the backup, and **Undo** brings them back. If a book stayed as it is for the reason above, your settings stay too, and the note says which ones differ.
 
 The set ZIP you download for posting is a different file and can't be restored.
 

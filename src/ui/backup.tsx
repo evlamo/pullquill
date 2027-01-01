@@ -44,7 +44,7 @@ export function BackupButtons() {
       )}
       {ask && (
         <Dialog title="Go back to the backup?" onClose={() => answer(false)}>
-          {ask.titles.length > 0 && <p>{ask.titles.map((t) => `“${t}”`).join(' and ')} here {ask.titles.length === 1 ? 'is' : 'are'} not the same as in this backup. Going back puts the details, look, marks, posts and captions as they were in the backup{ask.more.length ? ', except for what is said below' : ''}. Lines you marked since then stay. Posts and captions you made since then go.</p>}
+          {ask.titles.length > 0 && <p>{ask.titles.map((t) => `“${t}”`).join(' and ')} here {ask.titles.length === 1 ? 'is' : 'are'} not the same as in this backup. Going back puts the details, cover, look, marks, posts and captions as they were in the backup{ask.more.length ? ', except for what is said below' : ''}. Lines you marked since then stay. Posts and captions you made since then go.</p>}
           {ask.more.map((m) => <p key={m}>{m}</p>)}
           <div className="row"><Button main onClick={() => answer(false)}>Keep what is here</Button><Button onClick={() => answer(true)}>Go back to the backup</Button></div>
         </Dialog>
