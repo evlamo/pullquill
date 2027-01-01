@@ -14,9 +14,10 @@ Before updating from 1.1.1, back up and close other Pullquill tabs. An old tab c
 - Captions, lines and settings come back from a backup as long as they were. Before, long ones lost their end without a word.
 - A restore writes all its changes together or none. If work was already confined to this tab, check the note before closing it.
 - Pullquill tries the finished backup before offering it. If something would not come back, the page and `READ-ME.txt` name it. New backups also tie each manuscript to its book and edition.
-- A post left out of its set by a restore in 1.1.1 comes back at the end, with a note. A series post keeps the lines it can still use after a book moves or goes. A mark that no longer matches the manuscript keeps its own words.
+- A post left out of its set by a restore in 1.1.1 comes back at the end, with a note. **A line from each** keeps its place even before you mark any lines. After a move or deletion it uses the books still in the series. Its automatic caption now quotes the lines the post shows. A caption you wrote stays as you wrote it.
+- Lines pasted together keep their order even if they arrive in the same millisecond. This can matter when a series post picks its first line.
 - New editions no longer take the place of texts needed by **Undo**. When a book returns, Pullquill checks its files and names any it could not recover. A mark whose words no longer match shows its own words.
-- Word and EPUB files with a bad text checksum are refused. A missing chapter file in the EPUB reading order is named. A chapter file can have a name without an extension.
+- Word and EPUB files with a bad text checksum are refused. A missing chapter file in the EPUB reading order is named. A chapter file can have a name without an extension. If the reading order or contents point to a page the EPUB does not list, check the warning for its name or code.
 - The warning about full storage stays until the text that did not fit is stored. If a manuscript was never stored, you are told at the next start which book it is.
 - A late line is still asked about after you retype it, paste it in your own words, bring in a new edition, or add a book to its series.
 - Downloads check for edits before packing a set. An unreadable manuscript or cover stops the download. Repeated edits can stop it too.
@@ -27,7 +28,8 @@ Before updating from 1.1.1, back up and close other Pullquill tabs. An old tab c
 
 ### Changed
 
-- The update bar reminds you to back up and close other Pullquill tabs first.
+- The update bar in 1.1.1 has no backup reminder. From 1.1.2 on, the bar asks you to write in one tab, back up and close other Pullquill tabs before updating.
+- On the shelf, look under **Backup** for **Repairs on opening**. If the browser can read your books but cannot save a repair, you can still see the repaired shelf and back up now.
 - The restore question shows the backup date when known, different manuscripts, settings and order. If another tab changes the shelf, Pullquill checks again. Use **Undo** before reloading or editing elsewhere.
 - **Paste lines** says how many lines were not read when you paste over 200, and tells you if you close it while a line still waits for an answer.
 - Notes after a download say what is known: your browser is saving the file, so check your downloads. On a phone, the note for a set says that it is a ZIP.

@@ -22,6 +22,8 @@ Your shelf is never changed by a file that fails. The message says what is wrong
 
 If a chapter is missing or headings look wrong, open a Word file instead of an EPUB, or the other way round. One often reads better than the other.
 
+**"Not in this EPUB’s file list."** The reading order or contents point to something missing from the list. Check the named reference against your original. Other chapters can still open. If the export leaves no reference to a chapter, Pullquill cannot tell it is missing.
+
 ## My words look wrong
 
 - **A quotation mark was added.** You marked part of a speech. Press **Without the added mark** under the line.
@@ -80,9 +82,13 @@ Work is kept per browser, per device and per address. Check these first:
 
 **"This browser's storage is full."** The warning stays until everything on the screen is stored. Press **Back up now** first, and keep the tab open. Then free some disk space. Pullquill tries again with your next change.
 
+**"Pullquill could not save the repairs."** This tab shows the repaired shelf. Press **Back up now** before freeing space. The stored shelf waits until all the repairs fit. For the list in this tab, look under **Backup** for **Repairs on opening**.
+
+**"Pullquill could not read your shelf."** This does not mean your books are gone. Check browser storage before closing the tab. A backup cannot include books the browser won't let Pullquill read.
+
 ## Backups that won't restore
 
-Check the date before replacing newer posts and captions. Use **Undo** in the note before another edit or reload. If the question returns, the shelf may have changed in another tab.
+Check the date before pressing **Restore backup** to replace newer posts and captions. Use **Undo** in the note before another edit or reload. If the question returns, the shelf may have changed in another tab.
 
 - **"The manuscript of … is not whole in this backup"** or **"is not in this backup."** The other books in the backup are restored. If the note says that your copy here was not changed, there is nothing to do. Otherwise the marks and captions of the named book come back. Open the book and add its file again.
 - **"Could not be matched."** Check the titles in the question. A post added at the end was in the backup but not on the list for its set. A line kept as marked still has the words you marked, not the words at that spot in this copy of the book.

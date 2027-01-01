@@ -224,7 +224,9 @@ Five things may change, and none of them changes a word:
 
 **Back up** asks for `pullquill-backup-YYYY-MM-DD.zip`. It reads your stored books, marks, covers, sets and settings after trying to save this tab's edits. Check the note and `READ-ME.txt` for anything missing. If no file was made, keep the tab open and try again.
 
-**Restore a backup** checks the records and their links first. If a post has lost a line, the lines it can still use come back. If it has lost them all, look in **Lines** for the caption you wrote. Check the question for anything left out and the note afterwards for the same list. New backups also check that each manuscript belongs to that book and edition. Older files lack this check. A restore writes everything together or nothing. Check the note for missing files or work that is only in this tab.
+**Restore a backup** checks the records and their links first. If asked, read the list before choosing **Restore backup** or **Keep what is here**. Check the note afterwards for the same list. New backups also check that each manuscript belongs to that book and edition. Older files lack this check. A restore writes everything together or nothing. Check the note for missing files or work that is only in this tab.
+
+**A line from each** stays in the set even if no book has a marked line yet. Mark a line and it can appear in the post. A conversation keeps the lines it can still use. If a conversation or one-line post has lost all its lines, look in **Lines** for the caption you wrote.
 
 What restoring does to work that is already there:
 
