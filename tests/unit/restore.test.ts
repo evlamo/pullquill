@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import './storage.ts'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { savedAsIs, stampOf } from '../../src/kit/ready.ts'
 import type { LookSettings } from '../../src/scene/types.ts'
 import { addBook, addEmptyBook, addLine, addOwnLine, editBook, editLine, editPiece, editSeries, keepPiece, linePiece, markMade, moveBook, removeBook, replaceText, reorderBook, setLook } from '../../src/store/actions.ts'
@@ -255,6 +255,7 @@ describe('one manuscript in the backup is damaged and the book is here', () => {
 
   test('a book of its series that differs only in the look of the series has nothing to ask about', async () => {
     const w = await two(true)
+    editBook(w.a, { named: false })
     const file = await damaged(await makeBackup(), w.b)
     setLook(doc().books[w.b]!.seriesId, { look: 'cold' })
     const before = doc()
@@ -297,6 +298,64 @@ describe('one manuscript in the backup is damaged and the book is here', () => {
     const alone = await addBook(novel('Odile'))
     removeBook(alone)
     for (const s of Object.values(doc().series)) expect(s.bookIds.length).toBeGreaterThan(0)
+  })
+
+  test('a whole backup brings that book back to its series, and leaves no empty series behind', async () => {
+    const w = await two(true)
+    const good = await makeBackup()
+    removeBook(w.a)
+    await restoreBackup(await damaged(good, w.b), never)
+    expect(doc().shelf).toHaveLength(2)
+    const s = doc().books[w.b]!.seriesId
+    expect(await restoreBackup(good, answers(true).ask)).toEqual({ ok: true, books: 2 })
+    expect(Object.keys(doc().series)).toEqual([s])
+    expect(doc().shelf).toEqual([s])
+    expect(doc().series[s]!.bookIds).toEqual([w.a, w.b])
+  })
+
+  test('two books of its series that are not here come back in one series of their own', async () => {
+    const w = await two(true)
+    const old = doc().books[w.b]!.seriesId
+    const c = await addBook(novel('Odile'), old)
+    editBook(c, { title: 'Third Lamp' })
+    editSeries(old, { name: 'Lamps' })
+    const file = await damaged(await makeBackup(), w.b)
+    removeBook(w.a)
+    removeBook(c)
+    const before = all(w.b)
+    expect(await restoreBackup(file, never)).toEqual({ ok: true, books: 2, notes: [KEPT, '“First Lamp” and “Third Lamp” were in a series with “Second Lamp”. They have a series of their own now, so that “Second Lamp” stays as it is here.'] })
+    expect(all(w.b)).toEqual(before)
+    expect(doc().series[doc().books[w.a]!.seriesId]).toMatchObject({ name: 'Lamps', bookIds: [w.a, c] })
+  })
+
+  test('a book that is in another series here by now stays in that one', async () => {
+    const w = await two(true)
+    const file = await damaged(await makeBackup(), w.b)
+    moveBook(w.a, null)
+    editBook(w.a, { pen: 'New Name' })
+    const [before, home] = [all(w.b), copy(doc().series[doc().books[w.a]!.seriesId])]
+    const SAYS = '“First Lamp” stays in the series it is in here, with its look.'
+    const { asked, ask } = answers(true)
+    expect(await restoreBackup(file, ask)).toEqual({ ok: true, books: 1, notes: [KEPT, SAYS] })
+    expect(asked[0]!.more).toContain(SAYS)
+    expect(all(w.b)).toEqual(before)
+    expect(doc().series[doc().books[w.a]!.seriesId]).toEqual(home)
+    expect(doc().books[w.a]!.pen).not.toBe('New Name')
+  })
+
+  test('a post of it about the whole series shows the other book, so that is said too', async () => {
+    const w = await two(true)
+    const post: Piece = { ...linePiece(doc(), doc().lines[w.l]!, 'carousel'), id: 'series-post', kind: 'seriesLines', lineIds: [w.l] }
+    keepPiece(post)
+    const file = await damaged(await makeBackup(), w.b)
+    const { asked, ask } = answers(true)
+    // Nothing is different, so there is nothing to say about it.
+    expect((await restoreBackup(file, never) as { notes: string[] }).notes.join()).not.toContain('Posts about')
+    editBook(w.a, { pen: 'New Name' })
+    const r = await restoreBackup(file, ask)
+    const SAYS = 'Posts about the whole series show “First Lamp” as in the backup.'
+    expect(asked[0]!.more.join()).toContain(SAYS)
+    expect((r as { notes: string[] }).notes.join()).toContain(SAYS)
   })
 
   test('when it is the only book, nothing at all is changed', async () => {
@@ -345,15 +404,17 @@ describe('the browser no longer has a manuscript', () => {
     await flush()
     const whole = await makeBackup()
     // The text never fit, and the tab was closed: only its record is left at the next start.
-    const kept = copy(doc())
     await deleteEverything()
     await restoreBackup(whole)
     await (await db()).delete('texts', textKey(b, 1))
-    await start()
-    expect(doc().books[b]!.hasText).toBe(false)
+    // The start before this one still counts as another open tab here, and only a tab by itself looks for what is gone.
+    const alone = vi.spyOn(navigator.locks, 'request').mockImplementation((async (_: string, __: LockOptions, run: LockGrantedCallback<unknown>) => run({ name: '', mode: 'shared' })) as never)
+    void start()
+    await vi.waitFor(() => expect(doc().books[b]!.hasText).toBe(false))
+    alone.mockRestore()
     const missing: string[] = []
     const file = await makeBackup((what) => missing.push(what))
-    return { a, b, l, whole, kept, missing, file }
+    return { a, b, l, whole, missing, file }
   }
 
   test('the backup names it, when it is made and in the file', async () => {

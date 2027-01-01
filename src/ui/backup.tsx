@@ -20,13 +20,13 @@ export function BackupButtons() {
   const input = useRef<HTMLInputElement>(null)
   /** `made` is the shelf as the restore left it. After any other change Undo would take back that one, so the button goes. */
   const [says, setSays] = useState<{ text: string; bad: boolean; made?: Doc } | null>(null)
-  const [ask, setAsk] = useState<{ titles: string[]; answer: (yes: boolean) => void } | null>(null)
+  const [ask, setAsk] = useState<{ titles: string[]; more: string[]; answer: (yes: boolean) => void } | null>(null)
   const doc = useStore((s) => s.doc)
   const answer = (yes: boolean) => { ask?.answer(yes); setAsk(null) }
   const restore = async (f?: File) => {
     if (!f) return
     const { restoreBackup } = await import('../store/backup.ts')
-    const r = await restoreBackup(f, (titles) => new Promise((done) => setAsk({ titles, answer: done })))
+    const r = await restoreBackup(f, (titles, more) => new Promise((done) => setAsk({ titles, more, answer: done })))
     setSays(r.ok ? { made: useStore.getState().doc, bad: !!r.notes, text: [`${r.books} ${r.books === 1 ? 'book' : 'books'} restored.`, ...(r.notes ?? [])].join(' ') } : { bad: r.says !== 'Nothing was changed.', text: r.says })
   }
   return (
@@ -44,7 +44,8 @@ export function BackupButtons() {
       )}
       {ask && (
         <Dialog title="Go back to the backup?" onClose={() => answer(false)}>
-          <p>{ask.titles.map((t) => `“${t}”`).join(' and ')} here {ask.titles.length === 1 ? 'is' : 'are'} not the same as in this backup. Going back puts the details, look, marks, posts and captions as they were in the backup. Lines you marked since then stay. Posts and captions you made since then go.</p>
+          {ask.titles.length > 0 && <p>{ask.titles.map((t) => `“${t}”`).join(' and ')} here {ask.titles.length === 1 ? 'is' : 'are'} not the same as in this backup. Going back puts the details, look, marks, posts and captions as they were in the backup{ask.more.length ? ', except for what is said below' : ''}. Lines you marked since then stay. Posts and captions you made since then go.</p>}
+          {ask.more.map((m) => <p key={m}>{m}</p>)}
           <div className="row"><Button main onClick={() => answer(false)}>Keep what is here</Button><Button onClick={() => answer(true)}>Go back to the backup</Button></div>
         </Dialog>
       )}

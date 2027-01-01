@@ -160,3 +160,6 @@ export const booksOf = (d: Doc, seriesId: string): BookRec[] => (d.series[series
 export const everyBook = (n: number): string => (n === 2 ? 'Both books' : `All ${n} books`)
 
 export const titleOf = (b: BookRec): string => b.title || 'Untitled book'
+
+/** It had a manuscript, and the browser no longer has it. A book of only pasted lines never had one, so it has no words. */
+export const lostText = (b: BookRec): boolean => !b.hasText && b.words > 0
