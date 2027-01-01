@@ -41,7 +41,16 @@ export function stampOf(piece: Piece, doc: Doc): string {
   return `${shows.length.toString(36)}-${seedOf(shows).toString(36)}`
 }
 
-/** Its file was handed over, and the post still shows what is in that file. Older versions did not note what that was. */
+/**
+ * Posts saved with version 1.1.1 or before did not note what their file showed. It is noted from how they are now, just before
+ * the first change, so a post nobody changes stays saved and one that is changed does not.
+ */
+export function stamped(doc: Doc): Doc {
+  const old = Object.values(doc.pieces).filter((p) => p.madeAt && p.madeOf === undefined && doc.series[doc.books[p.bookId]?.seriesId ?? ''])
+  return old.length ? { ...doc, pieces: { ...doc.pieces, ...Object.fromEntries(old.map((p) => [p.id, { ...p, madeOf: stampOf(p, doc) }])) } } : doc
+}
+
+/** Its file was handed over, and the post still shows what is in that file. */
 export const savedAsIs = (piece: Piece, doc: Doc): boolean => !!piece.madeAt && (piece.madeOf === undefined || piece.madeOf === stampOf(piece, doc))
 
 /** Sorts a list into groups that share a key, in the order they first come. */

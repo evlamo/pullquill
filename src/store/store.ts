@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { stamped } from '../kit/ready.ts'
 import { indexBook, type Book } from '../text/book.ts'
 import type { BookText } from '../text/types.ts'
 import type { VideoKind } from '../render/encode.ts'
@@ -128,7 +129,7 @@ const staleToast = (t: State['toast']): State['toast'] => (t?.undo ? null : t)
 
 /** Changes the document. Quick changes of the same kind, such as typing, count as one step. Says whether anything changed. */
 export function commit(label: string, change: (d: Doc) => Doc, group = ''): boolean {
-  const before = get().doc
+  const before = stamped(get().doc)
   const next = change(before)
   if (next === before) return false
   const now = Date.now()
