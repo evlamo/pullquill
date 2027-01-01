@@ -85,6 +85,7 @@ Work is kept per browser, per device and per address. Check these first:
 Check the date before replacing newer posts and captions. Use **Undo** in the note before another edit or reload. If the question returns, the shelf may have changed in another tab.
 
 - **"The manuscript of … is not whole in this backup"** or **"is not in this backup."** The other books in the backup are restored. If the note says that your copy here was not changed, there is nothing to do. Otherwise the marks and captions of the named book come back. Open the book and add its file again.
+- **"Could not be matched."** Check the titles in the question. A post added at the end was in the backup but not on the list for its set. A line kept as marked still has the words you marked, not the words at that spot in this copy of the book.
 - **"This backup is not complete."** Keep the tab open. Check `READ-ME.txt` for what is missing and keep your own copies. If storage was blocked, the file may contain only work from this tab.
 - **Cover missing or not whole.** The picture is absent or could not be read. A readable cover here stays. Otherwise add it again in **Details**.
 - **"Part of this backup is damaged"** or **"This backup is damaged, so it was not restored."** The list of your records in the file is not what Pullquill wrote. Nothing was changed. Copy the file again from where you kept it, or use an older backup.
