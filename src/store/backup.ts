@@ -175,8 +175,9 @@ function obj(v: unknown, what: string): Any {
   return v as Any
 }
 const ID = /^[\w-]{1,80}$/
+const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v) && v !== '__proto__' && v !== 'constructor' && v !== 'prototype'
 const id = (v: unknown, what: string): string => {
-  if (typeof v !== 'string' || !ID.test(v) || v === '__proto__' || v === 'constructor' || v === 'prototype') throw new Bad(`Part of this backup is damaged: ${what}.`)
+  if (!isId(v)) throw new Bad(`Part of this backup is damaged: ${what}.`)
   return v
 }
 const text = (v: unknown, most = 2000): string => (typeof v === 'string' ? v.slice(0, most) : '')
@@ -191,6 +192,18 @@ const ids = (v: unknown, what: string) => list(v).map((x) => id(x, what))
 function table<T>(v: unknown, what: string, read: (o: Any, key: string) => T): Record<string, T> {
   const out: Record<string, T> = {}
   for (const [k, o] of Object.entries(obj(v, what)).slice(0, 50_000)) out[id(k, what)] = read(obj(o, what), k)
+  return out
+}
+
+/** Where new cards begin, for each line. An empty list is a choice: no breaks at all. What makes no sense is left out, and its line goes back to natural breaks. */
+function readBreaks(v: unknown): Piece['breaks'] {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+  const out: Piece['breaks'] = {}
+  for (const [k, o] of Object.entries(v).slice(0, 5000)) {
+    if (!isId(k) || !Array.isArray(o)) continue
+    const at = places(o).filter((n) => n > 0).slice(0, 100)
+    if (at.length || !o.length) out[k] = at
+  }
   return out
 }
 
@@ -221,7 +234,7 @@ function readDoc(d: Any): Doc {
   const lines = table<Line>(d.lines, 'a line', (o, key) => ({
     id: key, bookId: id(o.bookId, 'a line'), source: one(o.source, ['book', 'own'] as const, 'own'), start: whole(o.start, 0, 1e9, 0), end: whole(o.end, 0, 1e9, 0), words: text(o.words, 50_000),
     quotes: one(o.quotes, ['auto', 'printed', 'both', 'open', 'close'] as const, 'auto'), createdAt: num(o.createdAt, 0, 1e15, 0),
-    ...(typeof o.was === 'string' ? { was: o.was.slice(0, 10_000) } : {}),
+    ...(typeof o.was === 'string' ? { was: o.was.slice(0, 50_000) } : {}),
     ...(o.capitals === true ? { capitals: true } : {}), ...(o.lateCleared === true ? { lateCleared: true } : {}), ...(o.aside === true ? { aside: true } : {}),
     ...(Array.isArray(o.stress) ? { stress: places(o.stress) } : {}),
     ...(['swoon', 'banter', 'ache', 'danger', 'heat'].includes(o.mood as string) ? { mood: o.mood as Line['mood'] } : {}),
@@ -231,15 +244,13 @@ function readDoc(d: Any): Doc {
   const pieces = table<Piece>(d.pieces, 'a piece', (o, key) => ({
     id: key, bookId: id(o.bookId, 'a piece'), kind: one(o.kind, ['line', 'scene', 'trope', 'seriesOrder', 'seriesLines'] as const, 'line'), format: one(o.format, ['video', 'carousel', 'graphic'] as const, 'video'),
     size: one(o.size, ['story', 'feed', 'square', 'wide'] as const, 'story'), lineIds: ids(o.lineIds, 'a piece'),
-    breaks: o.breaks ? table(o.breaks, 'a break', () => []) : {}, seed: whole(o.seed, 0, 2 ** 31, 1),
+    breaks: readBreaks(o.breaks), seed: whole(o.seed, 0, 2 ** 31, 1),
     ...(typeof o.hook === 'string' ? { hook: text(o.hook, 300) } : {}), ...(Array.isArray(o.tropes) ? { tropes: list(o.tropes).slice(0, 5).map((t) => text(t, 120)) } : {}),
     ...(o.pace === 0 || o.pace === 1 || o.pace === 2 ? { pace: o.pace } : {}), ...(o.mix ? { mix: readMix(o.mix as Any) } : {}), ...(Array.isArray(o.swapped) ? { swapped: ids(o.swapped, 'a piece') } : {}),
-    ...(typeof o.caption === 'string' ? { caption: text(o.caption, 10_000) } : {}), ...(typeof o.madeAt === 'number' ? { madeAt: num(o.madeAt, 0, 1e15, 0) } : {}), ...(typeof o.madeOf === 'string' ? { madeOf: text(o.madeOf, 40) } : {}), ...(typeof o.place === 'number' ? { place: whole(o.place, 0, 5000, 0) } : {}),
+    ...(typeof o.caption === 'string' ? { caption: text(o.caption, 50_000) } : {}), ...(typeof o.madeAt === 'number' ? { madeAt: num(o.madeAt, 0, 1e15, 0) } : {}), ...(typeof o.madeOf === 'string' ? { madeOf: text(o.madeOf, 40) } : {}), ...(typeof o.place === 'number' ? { place: whole(o.place, 0, 5000, 0) } : {}),
   }))
   for (const p of Object.values(pieces)) {
     if (!books[p.bookId]) { delete pieces[p.id]; continue }
-    const raw = obj((obj(d.pieces, 'a piece'))[p.id], 'a piece').breaks
-    p.breaks = Object.fromEntries(Object.keys(p.breaks).map((k) => [k, places((raw as Any)[k]).filter((n) => n > 0).slice(0, 100)]))
     p.lineIds = p.lineIds.filter((l) => lines[l])
     if (!p.lineIds.length && (p.kind === 'line' || p.kind === 'scene')) delete pieces[p.id]
   }
